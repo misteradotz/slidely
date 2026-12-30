@@ -69,13 +69,16 @@ input[type=color].rcolor{width:30px;height:28px;border:1px solid var(--line);bor
 .swatches{display:flex;gap:3px;flex-wrap:wrap;max-width:156px}
 .sw{width:24px;height:24px;border-radius:4px;border:1px solid rgba(0,0,0,.18);cursor:pointer;padding:0}
 .sw:hover{transform:scale(1.12)}
-.thumbbtn{width:76px;height:48px;border:1px solid var(--line);border-radius:4px;overflow:hidden;position:relative;flex:0 0 auto;background:#fff;padding:0}
+.thumbbtn{width:62px;height:38px;border:1px solid var(--line);border-radius:4px;overflow:hidden;position:relative;flex:0 0 auto;background:#fff;padding:0}
 .thumbbtn:hover{border-color:var(--accent)}
 .thumbbtn.on{box-shadow:0 0 0 2px var(--accent)}
-.thumbbtn .tbar{position:absolute;left:0;right:0;top:0;height:11px}
-.thumbbtn .tt{position:absolute;left:7px;right:14px;top:16px;height:6px;border-radius:3px;background:#444}
-.thumbbtn .tl{position:absolute;left:7px;height:4px;border-radius:2px;background:#bbb}
-.thumbbtn span{position:absolute;bottom:1px;left:0;right:0;font-size:10px;color:var(--muted);text-align:center}
+.thumbbtn .tbar{position:absolute;left:0;right:0;top:0;height:8px}
+.thumbbtn .tt{position:absolute;left:6px;right:16px;top:12px;height:5px;border-radius:3px;background:#444}
+.thumbbtn .tl{position:absolute;left:6px;height:3px;border-radius:2px;background:#bbb}
+.thumbbtn span{position:absolute;bottom:0;left:0;right:0;font-size:9px;line-height:1.6;color:#333;background:rgba(255,255,255,.88);text-align:center;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.themeGrid{display:grid;grid-template-columns:repeat(6,62px);gap:4px}
+.variantGrid{display:grid;grid-template-columns:repeat(2,62px);gap:4px}
+.themeGrid .thumbbtn,.variantGrid .thumbbtn{height:34px}
 #main{flex:1;display:flex;min-height:0}
 #slidePane{width:198px;flex:0 0 198px;background:#f3f2f1;border-right:1px solid var(--line);overflow-y:auto;padding:10px 8px;display:flex;flex-direction:column;gap:10px}
 .slideCard{display:flex;gap:6px;cursor:pointer;user-select:none}
@@ -151,7 +154,7 @@ input[type=color].rcolor{width:30px;height:28px;border:1px solid var(--line);bor
 a{color:var(--accent-dark)}
 #toast{position:fixed;left:50%;bottom:calc(44px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));transform:translateX(-50%) translateY(16px);background:#323130;color:#fff;padding:10px 18px;border-radius:6px;box-shadow:var(--shadow);opacity:0;pointer-events:none;transition:.25s;z-index:600;font-size:14px;max-width:92vw;text-align:center}
 #toast.show{opacity:1;transform:translateX(-50%)}
-#show{position:fixed;inset:0;background:#000;z-index:500;display:none;place-items:center;overflow:hidden}
+#show{position:fixed;inset:0;background:#000;z-index:500;display:none;place-items:center;overflow:hidden;outline:none;cursor:pointer}
 #show.open{display:grid}
 #showStage{position:relative;background:#fff;overflow:hidden}
 #showBar{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:8px;padding:10px 14px calc(10px + max(env(safe-area-inset-bottom,0px),var(--bottom-padding,0px)));color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.55));opacity:0;transition:.2s;z-index:5}
@@ -268,7 +271,7 @@ a{color:var(--accent-dark)}
     <span id="zoomPct" style="min-width:42px;text-align:right">100%</span>
   </footer>
 </div>
-<div id="show" aria-label="Mode presentasi">
+<div id="show" aria-label="Mode presentasi" tabindex="-1">
   <div id="showStage"></div>
   <div id="showBar">
     <button id="showPrev" aria-label="Sebelumnya"></button>
@@ -380,11 +383,13 @@ function newSlide(layout){
     advClick:true,advAfterOn:false,advAfter:5,hidden:false,notes:'',els:layoutEls(layout||'titleContent'),ink:[],comments:[],narration:''};
 }
 function newDeck(){
-  const tpl=TEMPLATES[6];
-  return {name:'Presentasi Tanpa Judul',theme:tpl.theme,variant:0,ratio:'16:9',created:Date.now(),templateId:tpl.id,
+  /* Presentasi baru mulai dari satu slide kosong (placeholder judul/subjudul
+     di latar putih). Desain baru berubah setelah pengguna memilih tema,
+     varian, atau template di tab Design. */
+  return {name:'Presentasi Tanpa Judul',theme:0,variant:0,ratio:'16:9',created:Date.now(),templateId:null,palette:null,
     footer:{showDate:false,showNum:false,showFooter:false,text:'',dateFixed:''},
     showOpts:{presenter:false,useTimings:true,mediaControls:true,narrations:true,loop:false},
-    slides:buildTemplateSlides(tpl)};
+    slides:[newSlide('title')]};
 }
 function variantBg(){
   const v=VARIANTS[deck.variant],t=theme();
@@ -394,18 +399,32 @@ function variantBg(){
   return v.bg;
 }
 function slideBg(s){return s.bgImg?`url(${s.bgImg}) center/cover no-repeat`:(s.bg||variantBg());}
+function hexLuminance(c){
+  const m=String(c||'').match(/#([0-9a-f]{6})/i);if(!m)return 1;
+  const n=parseInt(m[1],16);
+  return (0.2126*((n>>16)&255)+0.7152*((n>>8)&255)+0.0722*(n&255))/255;
+}
+const isDarkHex=c=>hexLuminance(c)<0.45;
+const contrastOn=c=>isDarkHex(c)?'#ffffff':'#1a1a1a';
 function inkColorFor(s){
-  const v=VARIANTS[deck.variant];
-  if(s.bg)return null;
-  if(v&&v.ink)return v.ink;
+  if(!s||s.bgImg)return null;
+  const v=VARIANTS[deck?deck.variant:0],t=theme();
+  if(s.bg){
+    if(isDarkHex(s.bg)&&!isDarkHex(t.title))return '#ffffff';
+    if(!isDarkHex(s.bg)&&isDarkHex(t.title))return '#262626';
+    return null;
+  }
+  if(v&&v.ink)return v.bg==='accent'?contrastOn(t.accent):v.ink;
   return null;
 }
-function elColor(e){
+function elColor(e,s){
   if(e.color)return e.color;
-  const t=theme(),forced=inkColorFor(slide());
-  if(e.ph==='title')return forced||t.title;
-  if(e.ph==='subtitle'||e.ph==='content')return forced||t.sub;
-  return forced||'#262626';
+  const t=theme();
+  if(e.type==='shape')return contrastOn(e.fill&&e.fill!=='transparent'?e.fill:t.accent);
+  const forced=inkColorFor(s||slide());
+  if(forced)return forced;
+  if(e.ph==='subtitle'||e.ph==='content')return t.sub;
+  return t.title;
 }
 const PH_TEXT={title:'Klik untuk menambahkan judul',subtitle:'Klik untuk menambahkan subjudul',content:'Klik untuk menambahkan teks'};
 function plainText(html){const d=document.createElement('div');d.innerHTML=html||'';return d.innerText.replace(/\u00a0/g,' ');}
@@ -517,7 +536,7 @@ function chartSVG(e){
   }
   return `<svg class="shape" viewBox="0 0 700 360" preserveAspectRatio="xMidYMid meet" style="background:#fff">${body}</svg>`;
 }
-function elHTML(e,idx,interactive){
+function elHTML(e,idx,interactive,s){
   const st=`left:${e.x}px;top:${e.y}px;width:${e.w}px;height:${e.h}px;z-index:${idx+1}`;
   let inner='';
   if(e.type==='text'||e.type==='shape'){
@@ -525,7 +544,10 @@ function elHTML(e,idx,interactive){
     const showPh=interactive&&empty&&e.ph;
     const fs=e.size||28;
     const wa=e.wordart?`background:linear-gradient(180deg,${theme().accent},#7b2d0e);-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:700;letter-spacing:1px;text-shadow:none;`:'';
-    const txtStyle=`font-family:${e.font||theme().font},Carlito,sans-serif;font-size:${fs}px;color:${showPh?'#a6a6a6':elColor(e)};text-align:${e.align||'left'};font-weight:${e.bold?'700':'400'};font-style:${e.italic?'italic':'normal'};text-decoration:${[e.underline?'underline':'',e.strike?'line-through':''].join(' ').trim()||'none'};display:flex;flex-direction:column;justify-content:${e.ph==='title'?'flex-end':e.ph==='subtitle'?'flex-start':'flex-start'};${wa}`;
+    const forced=inkColorFor(s||slide());
+    const phColor=forced?(isDarkHex(forced)?'rgba(0,0,0,.45)':'rgba(255,255,255,.68)')
+      :(isDarkHex(theme().bg)?'rgba(255,255,255,.68)':'#a6a6a6');
+    const txtStyle=`font-family:${e.font||theme().font},Carlito,sans-serif;font-size:${fs}px;color:${showPh?phColor:elColor(e,s)};text-align:${e.align||'left'};font-weight:${e.bold?'700':'400'};font-style:${e.italic?'italic':'normal'};text-decoration:${[e.underline?'underline':'',e.strike?'line-through':''].join(' ').trim()||'none'};display:flex;flex-direction:column;justify-content:${e.ph==='title'?'flex-end':e.ph==='subtitle'?'flex-start':'flex-start'};${wa}`;
     inner=(e.type==='shape'?shapeSVG(e):'')+
       `<div class="txt" ${interactive&&(e.type==='text'||plainText(e.html).trim())?'contenteditable="true" spellcheck="'+(spellOn)+'"':''} data-txt="${e.id}" style="${e.type==='shape'?'position:absolute;inset:0;color:#fff;justify-content:center;':''}${txtStyle}">${showPh?esc(PH_TEXT[e.ph]):(e.html||'')}</div>`;
   }else if(e.type==='image'){inner=`<img class="pic" src="${esc(e.src)}" alt="${esc(e.alt||'Gambar')}">`;}
@@ -553,7 +575,7 @@ function inkHTML(s){
     s.ink.map(st=>`<polyline points="${st.pts.map(p=>p.join(',')).join(' ')}" fill="none" stroke="${st.color}" stroke-width="${st.width}" stroke-opacity="${st.alpha}" stroke-linecap="round" stroke-linejoin="round"/>`).join('')+'</svg>';
 }
 function slideInnerHTML(s,idx,interactive){
-  return s.els.map((e,i)=>elHTML(e,i,interactive)).join('')+inkHTML(s)+footerHTML(idx)+
+  return s.els.map((e,i)=>elHTML(e,i,interactive,s)).join('')+inkHTML(s)+footerHTML(idx)+
     (interactive&&showComments?s.comments.map((c,i)=>`<div class="cmtPin" data-cmt="${c.id}" title="${esc(c.text)}" style="left:${c.x}px;top:${c.y}px">${i+1}</div>`).join(''):'');
 }
 
@@ -770,7 +792,7 @@ async function handleMediaFiles(files){
     toast(list.length+' foto ditambahkan sebagai slide album.');return;
   }
   if(mediaMode==='background'){const src=await fileToDataURL(list[0]);
-    mutate(()=>{slide().bgImg=src;slide().bg='';});return;}
+    mutate(()=>{slide().bgImg=src;slide().bg='';delete slide().bgRole;});return;}
   for(const f of list){
     const src=await fileToDataURL(f);
     if(f.type.startsWith('image/')){
@@ -902,10 +924,10 @@ function formatBackground(){
   o.querySelector('[data-x]').onclick=()=>o.remove();
   o.querySelector('#bgImg').onclick=()=>{o.remove();pickMedia('background','image/*');};
   o.querySelector('#bgReset').onclick=()=>{mutate(()=>{const all=o.querySelector('#bgAll').checked;
-    (all?deck.slides:[slide()]).forEach(sl=>{sl.bg='';sl.bgImg='';});});o.remove();};
+    (all?deck.slides:[slide()]).forEach(sl=>{sl.bg='';sl.bgImg='';delete sl.bgRole;});});o.remove();};
   o.querySelector('#bgOk').onclick=()=>{const grad=o.querySelector('#bgGrad').value,color=o.querySelector('#bgColor').value;
     mutate(()=>{const all=o.querySelector('#bgAll').checked;
-      (all?deck.slides:[slide()]).forEach(sl=>{sl.bg=grad||color;sl.bgImg='';});});o.remove();};
+      (all?deck.slides:[slide()]).forEach(sl=>{sl.bg=grad||color;sl.bgImg='';delete sl.bgRole;});});o.remove();};
 }
 
 /* comments */
@@ -946,6 +968,7 @@ function saveFile(){
 /* sanitize imported decks: allowlist HTML, safe URL schemes only */
 function safeURL(u,allowSlide){
   u=String(u||'').trim();
+  if(/[\s"'<>()\\]/.test(u))return '';
   if(allowSlide&&/^slide:\d+$/.test(u))return u;
   if(/^(data:(image|video|audio)\/|blob:|https:\/\/)/i.test(u))return u;
   return '';
@@ -970,24 +993,95 @@ function sanitizeHTML(html){
 }
 const safeColor=c=>/^#[0-9a-f]{3,8}$/i.test(String(c||''))?c:null;
 function sanitizeDeck(d){
-  if(!d||!Array.isArray(d.slides))return d;
-  d.slides.forEach(s=>{
+  if(!d||typeof d!=='object'||!Array.isArray(d.slides))return d;
+  const num=(v,fallback,min,max)=>{const n=Number(v);
+    return Number.isFinite(n)?clamp(n,min,max):fallback;};
+  const ROLES=['bg','ink','mut','pri','sec','acc','card','onPri'];
+  d.name=String(d.name||'Presentasi Tanpa Judul').slice(0,200);
+  d.theme=clamp(parseInt(d.theme)||0,0,THEMES.length-1);
+  d.variant=clamp(parseInt(d.variant)||0,0,VARIANTS.length-1);
+  d.ratio=d.ratio==='4:3'?'4:3':'16:9';
+  d.created=num(d.created,Date.now(),0,4102444800000);
+  d.templateId=typeof d.templateId==='string'&&/^[a-z0-9-]{1,40}$/.test(d.templateId)?d.templateId:null;
+  if(d.palette&&typeof d.palette==='object'){
+    const pal={};
+    ROLES.forEach(k=>{const c=safeColor(d.palette[k]);if(c)pal[k]=c;});
+    d.palette=Object.keys(pal).length?pal:null;
+  }else d.palette=null;
+  const f=(d.footer&&typeof d.footer==='object')?d.footer:{};
+  d.footer={showDate:!!f.showDate,showNum:!!f.showNum,showFooter:!!f.showFooter,
+    text:String(f.text||'').slice(0,200),dateFixed:String(f.dateFixed||'').slice(0,80)};
+  const o=(d.showOpts&&typeof d.showOpts==='object')?d.showOpts:{};
+  d.showOpts={presenter:!!o.presenter,useTimings:o.useTimings!==false,
+    mediaControls:o.mediaControls!==false,narrations:o.narrations!==false,loop:!!o.loop};
+  const layoutKeys=LAYOUTS.map(l=>l[0]),shapeKeys=SHAPES.map(x=>x[0]);
+  const trKeys=TRANSITIONS.map(x=>x[0]),animKeys=ANIMS.map(x=>x[0]);
+  d.slides=d.slides.filter(s=>s&&typeof s==='object').map(s=>{
+    s.id=uid();
+    s.layout=layoutKeys.includes(s.layout)?s.layout:'blank';
+    if(!ROLES.includes(s.bgRole))delete s.bgRole;
     s.bg=/^(#[0-9a-f]{3,8}|linear-gradient\([\d\w\s,%.#()-]+\))$/i.test(String(s.bg||''))?s.bg:'';
     s.bgImg=safeURL(s.bgImg);s.narration=safeURL(s.narration);
+    s.transition=trKeys.includes(s.transition)?s.transition:'none';
+    s.trDur=num(s.trDur,1,0,10);
+    s.trSound=['none','click','chime','whoosh'].includes(s.trSound)?s.trSound:'none';
+    s.advClick=s.advClick!==false;s.advAfterOn=!!s.advAfterOn;
+    s.advAfter=num(s.advAfter,5,0,3600);s.hidden=!!s.hidden;
     s.notes=String(s.notes||'');
-    (s.comments||[]).forEach(c=>c.text=String(c.text||''));
-    (s.ink||[]).forEach(st=>{st.color=safeColor(st.color)||'#000000';
-      st.pts=(st.pts||[]).filter(p=>Array.isArray(p)).map(p=>[+p[0]||0,+p[1]||0]);});
-    (s.els||[]).forEach(e=>{
-      e.html=sanitizeHTML(e.html);
-      if(e.src)e.src=safeURL(e.src);
-      if(e.link)e.link=safeURL(e.link,true);
-      e.color=safeColor(e.color);e.fill=safeColor(e.fill)||e.fill;
-      if(e.fill&&e.fill!=='transparent'&&!safeColor(e.fill))e.fill=theme().accent;
-      e.stroke=safeColor(e.stroke)||'none';
-      e.font=FONTS.includes(e.font)?e.font:null;
-      if(e.rows)e.rows=e.rows.map(r=>r.map(c=>String(c??'')));
-    });
+    s.comments=(Array.isArray(s.comments)?s.comments:[])
+      .filter(c=>c&&typeof c==='object')
+      .map(c=>({id:uid(),x:num(c.x,60,-200,1480),y:num(c.y,60,-200,1160),
+        text:String(c.text||'').slice(0,2000)}));
+    s.ink=(Array.isArray(s.ink)?s.ink:[])
+      .filter(st=>st&&typeof st==='object')
+      .map(st=>({color:safeColor(st.color)||'#000000',
+        width:num(st.width,4,0.5,60),alpha:num(st.alpha,1,0,1),
+        pts:(Array.isArray(st.pts)?st.pts:[]).filter(pt=>Array.isArray(pt))
+          .map(pt=>[num(pt[0],0,-500,1780),num(pt[1],0,-500,1460)])}));
+    s.els=(Array.isArray(s.els)?s.els:[])
+      .filter(e=>e&&typeof e==='object'&&
+        ['text','shape','image','video','audio','chart','table'].includes(e.type))
+      .map(e=>{
+        e.id=uid();
+        e.ph=['title','subtitle','content'].includes(e.ph)?e.ph:null;
+        e.x=num(e.x,0,-1000,2280);e.y=num(e.y,0,-1000,1960);
+        e.w=num(e.w,200,1,2560);e.h=num(e.h,100,1,1920);
+        e.html=sanitizeHTML(e.html);
+        e.src=safeURL(e.src);e.alt=String(e.alt||'').slice(0,200);
+        e.link=safeURL(e.link,true);
+        ['colorRole','fillRole','strokeRole'].forEach(k=>{
+          if(!ROLES.includes(e[k]))delete e[k];});
+        e.color=safeColor(e.color);
+        e.fill=e.fill==='transparent'?'transparent':(safeColor(e.fill)||theme().accent);
+        e.stroke=e.stroke==='none'?'none':(safeColor(e.stroke)||'none');
+        e.strokeW=num(e.strokeW,2.5,0,40);
+        e.font=FONTS.includes(e.font)?e.font:null;
+        e.size=num(e.size,28,6,400);
+        e.align=['left','center','right','justify'].includes(e.align)?e.align:'left';
+        e.bold=!!e.bold;e.italic=!!e.italic;e.underline=!!e.underline;
+        e.strike=!!e.strike;e.wordart=!!e.wordart;
+        e.shape=shapeKeys.includes(e.shape)?e.shape:'rect';
+        e.anim=animKeys.includes(e.anim)?e.anim:'none';
+        e.animStart=['click','with','after'].includes(e.animStart)?e.animStart:'click';
+        e.animDur=num(e.animDur,0.6,0,30);e.animDelay=num(e.animDelay,0,0,30);
+        e.animOrder=num(e.animOrder,0,0,1000);
+        if(e.type==='chart'){
+          const ch=(e.chart&&typeof e.chart==='object')?e.chart:{};
+          const labels=(Array.isArray(ch.labels)?ch.labels:[]).slice(0,24)
+            .map(l=>String(l).slice(0,60));
+          e.chart={kind:['bar','line','pie'].includes(ch.kind)?ch.kind:'bar',
+            labels:labels.length?labels:['A'],
+            values:labels.map((_,i)=>num((ch.values||[])[i],0,-1e9,1e9))};
+          if(!e.chart.values.length)e.chart.values=[0];
+        }
+        if(e.type==='table'){
+          e.rows=(Array.isArray(e.rows)?e.rows:[]).slice(0,30)
+            .map(r=>(Array.isArray(r)?r:[]).slice(0,20).map(c=>String(c??'').slice(0,500)));
+          if(!e.rows.length)e.rows=[['']];
+        }
+        return e;
+      });
+    return s;
   });
   return d;
 }
@@ -1039,7 +1133,7 @@ function exportPPTX(){
           chevron:pptx.shapes.CHEVRON,star:pptx.shapes.STAR_5_POINT,heart:pptx.shapes.HEART,
           pentagon:pptx.shapes.PENTAGON,hexagon:pptx.shapes.HEXAGON,callout:pptx.shapes.RECTANGULAR_CALLOUT};
         const opts={x,y,w,h,fontSize:Math.round((e.size||28)*0.75),bold:!!e.bold,italic:!!e.italic,
-          color:hex(e.type==='shape'?(e.color||'#ffffff'):elColor(e)),align:e.align||'left',
+          color:hex(e.type==='shape'?(e.color||'#ffffff'):elColor(e,s)),align:e.align||'left',
           fontFace:e.font||theme().font,valign:'middle'};
         if(e.type==='shape'&&shapeMap[e.shape])sl.addShape(shapeMap[e.shape],Object.assign(opts,{fill:e.fill==='transparent'?{color:'FFFFFF',transparency:100}:{color:hex(e.fill)},line:e.stroke&&e.stroke!=='none'?{color:hex(e.stroke),width:e.strokeW||2}:{type:'none'}}));
         if(text)sl.addText(text,opts);
@@ -1145,7 +1239,7 @@ function notesPageDlg(){
 }
 
 /* ================= Slide show ================= */
-let show={on:false,idx:0,step:0,timer:null,started:0,clock:null,rehearse:false,times:[],range:null,presenter:false};
+let show={on:false,idx:0,step:0,timer:null,started:0,clock:null,rehearse:false,times:[],range:null,presenter:false,fs:false};
 function visibleSlides(){return deck.slides.map((s,i)=>i).filter(i=>!deck.slides[i].hidden);}
 function animEls(s){return s.els.filter(e=>e.anim&&e.anim!=='none').sort((a,b)=>(a.animOrder||0)-(b.animOrder||0));}
 function playSound(kind){
@@ -1163,25 +1257,36 @@ function startShow(fromIdx,opts){
   const vis=opts.range||visibleSlides();
   if(!vis.length){toast('Semua slide tersembunyi.');return;}
   show={on:true,idx:vis.includes(fromIdx)?fromIdx:vis[0],step:0,timer:null,started:Date.now(),clock:null,
-    rehearse:!!opts.rehearse,times:{},range:vis,presenter:!!opts.presenter||deck.showOpts.presenter,slideStart:Date.now()};
+    rehearse:!!opts.rehearse,times:{},range:vis,presenter:!!opts.presenter||deck.showOpts.presenter,slideStart:Date.now(),fs:false};
   $('#show').classList.add('open');
-  if(document.documentElement.requestFullscreen&&!opts.windowed)document.documentElement.requestFullscreen().catch(()=>{});
+  /* Lepas fokus dari tombol Presentasikan/ribbon: kalau tidak, Spasi/Enter
+     menekan tombol itu lagi dan presentasi mulai ulang di slide yang sama. */
+  if(document.activeElement&&document.activeElement.blur)document.activeElement.blur();
+  $('#show').focus({preventScroll:true});
+  if(document.documentElement.requestFullscreen&&!opts.windowed){
+    try{const p=document.documentElement.requestFullscreen();
+      if(p&&p.catch)p.catch(()=>{});}catch(e){}
+  }
   show.clock=setInterval(()=>{const s=Math.floor((Date.now()-show.started)/1000);
     $('#showTimer').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');},500);
-  renderShow(true);
+  renderShow({first:true,slideChanged:true});
 }
 function endShow(){
+  if(!show.on)return;
   if(show.rehearse){
     const times=show.times;
     mutate(()=>{Object.entries(times).forEach(([i,sec])=>{deck.slides[i].advAfterOn=true;deck.slides[i].advAfter=Math.max(1,Math.round(sec));});});
     toast('Waktu latihan tersimpan sebagai Advance After tiap slide.');
   }
-  show.on=false;clearTimeout(show.timer);clearInterval(show.clock);
+  show.on=false;show.fs=false;clearTimeout(show.timer);clearInterval(show.clock);
   $('#show').classList.remove('open');
-  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
+  if(document.fullscreenElement){try{const p=document.exitFullscreen();
+    if(p&&p.catch)p.catch(()=>{});}catch(e){}}
   cur=show.idx;renderAll();
 }
-function renderShow(first){
+function renderShow(opts){
+  opts=opts||{};
+  const first=!!opts.first,slideChanged=!!opts.slideChanged;
   const s=deck.slides[show.idx],stage=$('#showStage');
   const presenter=show.presenter;
   const availW=presenter?innerWidth*0.66:innerWidth, availH=innerHeight;
@@ -1193,29 +1298,34 @@ function renderShow(first){
   const clickSteps=steps.filter(e=>e.animStart!=='after'&&e.animStart!=='with');
   stage.innerHTML=`<div style="position:absolute;left:0;top:0;width:${W}px;height:${SH()}px;transform-origin:0 0;transform:scale(${sc})">${slideInnerHTML(s,show.idx,false)}</div>`+
     (presenter?presenterHTML(sc):'');
-  // animation visibility
+  /* Animasi otomatis jalan saat slide tampil; animasi On Click muncul satu
+     per satu tiap klik/tekan tombol. Render ulang (langkah animasi, resize)
+     tidak mengulang animasi yang sudah tampil. */
   steps.forEach(e=>{
     const node=stage.querySelector(`[data-el="${e.id}"]`);if(!node)return;
     const order=clickSteps.indexOf(e);
     const auto=e.animStart==='after'||e.animStart==='with';
-    if(auto||order<show.step){
-      node.style.animation=`${AN_ANIM[e.anim]||'animFade'} ${e.animDur||0.6}s ${(e.animDelay||0)+(auto?0.2:0)}s both`;
+    if(auto){
+      if(first||slideChanged)
+        node.style.animation=`${AN_ANIM[e.anim]||'animFade'} ${e.animDur||0.6}s ${(e.animDelay||0)+0.2}s both`;
+    }else if(order<show.step){
+      if(opts.animateStep===order)
+        node.style.animation=`${AN_ANIM[e.anim]||'animFade'} ${e.animDur||0.6}s ${e.animDelay||0}s both`;
     }else node.style.visibility='hidden';
   });
-  if(!first&&s.transition&&s.transition!=='none'){
+  if(slideChanged&&!first&&s.transition&&s.transition!=='none'){
     stage.style.animation='none';void stage.offsetWidth;
     stage.style.animation=`${TR_ANIM[s.transition]||'trFade'} ${s.trDur||1}s both`;
     playSound(s.trSound);
   }else stage.style.animation='none';
-  const pos=show.range.indexOf(show.idx);
   $('#showCount').textContent='Slide '+(show.idx+1)+' dari '+deck.slides.length;
-  // narration
-  if(deck.showOpts.narrations&&s.narration){const a=new Audio(s.narration);a.play().catch(()=>{});}
-  // auto advance
-  clearTimeout(show.timer);
-  if(deck.showOpts.useTimings&&s.advAfterOn&&s.advAfter>0)
-    show.timer=setTimeout(()=>showNext(true),s.advAfter*1000);
-  show.slideStart=Date.now();
+  if(first||slideChanged){
+    if(deck.showOpts.narrations&&s.narration){const a=new Audio(s.narration);a.play().catch(()=>{});}
+    clearTimeout(show.timer);
+    if(deck.showOpts.useTimings&&s.advAfterOn&&s.advAfter>0)
+      show.timer=setTimeout(()=>showNext(true),s.advAfter*1000);
+    show.slideStart=Date.now();
+  }
 }
 function presenterHTML(sc){
   const s=deck.slides[show.idx];
@@ -1234,23 +1344,41 @@ function presenterHTML(sc){
       :'<p style="opacity:.8">— akhir presentasi —</p>'}
   </div>`;
 }
+const clickStepCount=s=>animEls(s).filter(e=>e.animStart!=='after'&&e.animStart!=='with').length;
+function showGo(idx,step){
+  if(!show.on||!show.range.includes(idx))return;
+  show.idx=idx;show.step=step||0;
+  renderShow({slideChanged:true});
+}
 function showNext(auto){
+  if(!show.on||!show.range)return;
   const s=deck.slides[show.idx];
-  const clickSteps=animEls(s).filter(e=>e.animStart!=='after'&&e.animStart!=='with');
-  if(!auto&&show.step<clickSteps.length){show.step++;renderShow();return;}
+  if(!auto&&show.step<clickStepCount(s)){
+    show.step++;renderShow({animateStep:show.step-1});return;
+  }
   if(show.rehearse)show.times[show.idx]=(Date.now()-show.slideStart)/1000;
   const pos=show.range.indexOf(show.idx);
-  if(pos>=show.range.length-1){
-    if(deck.showOpts.loop){show.idx=show.range[0];show.step=0;renderShow();}
+  if(pos<0||pos>=show.range.length-1){
+    if(deck.showOpts.loop)showGo(show.range[0],0);
     else endShow();
     return;
   }
-  show.idx=show.range[pos+1];show.step=0;renderShow();
+  showGo(show.range[pos+1],0);
 }
 function showPrev(){
-  if(show.step>0){show.step--;renderShow();return;}
+  if(!show.on||!show.range)return;
+  if(show.step>0){show.step--;renderShow({});return;}
   const pos=show.range.indexOf(show.idx);
-  if(pos>0){show.idx=show.range[pos-1];show.step=animEls(deck.slides[show.idx]).filter(e=>e.animStart!=='after'&&e.animStart!=='with').length;renderShow();}
+  if(pos>0){
+    const idx=show.range[pos-1];
+    showGo(idx,clickStepCount(deck.slides[idx]));
+  }
+}
+function showFirst(){if(show.on&&show.range)showGo(show.range[0],0);}
+function showLast(){
+  if(!show.on||!show.range)return;
+  const idx=show.range[show.range.length-1];
+  showGo(idx,clickStepCount(deck.slides[idx]));
 }
 function customShowDlg(){
   const o=dialog(`<h2>Custom Slide Show</h2><p>Pilih slide yang ditampilkan:</p>
@@ -1369,7 +1497,7 @@ function applyFmt(key,val){
     document.execCommand(key==='strike'?'strikeThrough':key);return;
   }
   const e=selEl();if(!e){toast('Pilih kotak teks atau objek dulu.');return;}
-  mutate(()=>{e[key]=val;});
+  mutate(()=>{e[key]=val;if(key==='color')delete e.colorRole;});
 }
 function ribbonHome(){
   const f=fmtState();
@@ -1430,14 +1558,14 @@ function ribbonDraw(){
 function ribbonDesign(){
   const t=theme();
   return G('Galeri',RB('openTemplates','layout','Template<br>Flat UI'))
-  +G('Themes',THEMES.map((th,i)=>`<button class="thumbbtn ${i===deck.theme?'on':''}" data-act="theme${i}" title="Tema ${th.name}" style="background:${th.bg}">
+  +G('Themes — klik untuk menerapkan','<div class="themeGrid">'+THEMES.map((th,i)=>`<button class="thumbbtn ${i===deck.theme?'on':''}" data-act="theme${i}" title="Terapkan tema ${th.name} ke semua slide" aria-label="Terapkan tema ${th.name}" style="background:${th.bg}">
       <div class="tbar" style="background:${th.bar}"></div>
-      <div style="position:absolute;left:7px;top:13px;font-size:16px;font-weight:700;color:${th.title};font-family:${th.font}">Aa</div>
-      <div class="tl" style="top:34px;width:34px;background:${th.accent}"></div><span>${th.name}</span></button>`).join(''))
-  +G('Variants',VARIANTS.map((v,i)=>{
+      <div style="position:absolute;left:6px;top:8px;font-size:14px;font-weight:700;color:${th.title};font-family:${th.font}">Aa</div>
+      <div class="tl" style="top:15px;left:32px;width:24px;background:${th.accent}"></div><span>${th.name}</span></button>`).join('')+'</div>')
+  +G('Variants','<div class="variantGrid">'+VARIANTS.map((v,i)=>{
       const bg=v.bg==='accent'?t.accent:v.bg==='soft'?t.accent+'22':v.bg||t.bg;
-      return `<button class="thumbbtn ${i===deck.variant?'on':''}" data-act="variant${i}" title="Varian ${v.name}" style="background:${bg}">
-      <div class="tt" style="background:${v.ink||t.title}"></div><div class="tl" style="top:27px;width:40px"></div><span>${v.name}</span></button>`;}).join(''))
+      return `<button class="thumbbtn ${i===deck.variant?'on':''}" data-act="variant${i}" title="Terapkan varian ${v.name}" aria-label="Terapkan varian ${v.name}" style="background:${bg}">
+      <div class="tt" style="top:7px;background:${v.bg==='accent'?contrastOn(t.accent):(v.ink||t.title)}"></div><div class="tl" style="top:15px;width:34px"></div><span>${v.name}</span></button>`;}).join('')+'</div>')
   +G('Customize',RB('slideSize','screen','Slide<br>Size',{chev:1})+RB('formatBg','fill','Format<br>Background'));
 }
 function ribbonTransitions(){
@@ -1636,7 +1764,7 @@ const ACTIONS={
   alignRight:()=>applyFmt('align','right'),alignJustify:()=>applyFmt('align','justify'),
   shapesMenu,arrangeMenu,
   quickStyle:a=>openMenu(a,COLORS.slice(3,12).map(c=>({label:'Gaya '+c,icon:'fill',fn:()=>{
-    const e=selEl();if(e&&e.type==='shape')mutate(()=>e.fill=c);else toast('Pilih bentuk dulu.');}}))),
+    const e=selEl();if(e&&e.type==='shape')mutate(()=>{e.fill=c;delete e.fillRole;});else toast('Pilih bentuk dulu.');}}))),
   find:()=>findDlg(),
   selectAll:()=>{const e=slide().els[slide().els.length-1];if(e){selId=e.id;renderAll();toast('Objek teratas terpilih. Gunakan Tab untuk berpindah objek.');}},
   /* Insert */
@@ -1765,8 +1893,8 @@ const ACTIONS={
   openTemplates:()=>{panelOpen=!(panelOpen&&panelSection==='templates');panelSection='templates';renderPanel();renderStage();renderPane();},
 };
 PENS.forEach((p,i)=>ACTIONS['pen'+i]=()=>{pen=p;drawTool='pen';renderRibbon();renderStage();renderPanel();});
-THEMES.forEach((t,i)=>ACTIONS['theme'+i]=()=>mutate(()=>deck.theme=i));
-VARIANTS.forEach((v,i)=>ACTIONS['variant'+i]=()=>mutate(()=>deck.variant=i));
+THEMES.forEach((t,i)=>ACTIONS['theme'+i]=()=>applyTheme(i));
+VARIANTS.forEach((v,i)=>ACTIONS['variant'+i]=()=>applyVariant(i));
 TRANSITIONS.forEach(([k])=>ACTIONS['tr_'+k]=()=>{mutate(()=>slide().transition=k);ACTIONS.trPreview();});
 ANIMS.forEach(([k])=>ACTIONS['anim_'+k]=()=>setAnim(k));
 ['color','gray','bw'].forEach(m=>ACTIONS['colorMode_'+m]=()=>{colorMode=m;renderAll();});
@@ -1782,10 +1910,11 @@ $('#ribbon').addEventListener('change',e=>{
   if(key==='font')applyFmt('font',val);
   else if(key==='size')applyFmt('size',clamp(+val||28,8,200));
   else if(key==='color'){const ae=document.activeElement;
-    if(ae&&ae.dataset&&ae.dataset.txt)document.execCommand('foreColor',false,val);
+    if(ae&&ae.dataset&&ae.dataset.txt){document.execCommand('foreColor',false,val);
+      const te=slide().els.find(x=>x.id===ae.dataset.txt);if(te)delete te.colorRole;}
     else applyFmt('color',val);}
-  else if(key==='fill'){if(el&&el.type==='shape')mutate(()=>el.fill=val);else toast('Pilih bentuk dulu.');}
-  else if(key==='stroke'){if(el&&el.type==='shape')mutate(()=>el.stroke=val);else toast('Pilih bentuk dulu.');}
+  else if(key==='fill'){if(el&&el.type==='shape')mutate(()=>{el.fill=val;delete el.fillRole;});else toast('Pilih bentuk dulu.');}
+  else if(key==='stroke'){if(el&&el.type==='shape')mutate(()=>{el.stroke=val;delete el.strokeRole;});else toast('Pilih bentuk dulu.');}
   else if(['trSound','trDur','advClick','advAfterOn','advAfter'].includes(key))
     mutate(()=>s[key]=['trDur','advAfter'].includes(key)?+val:val);
   else if(['animStart','animDur','animDelay'].includes(key)){
@@ -1818,32 +1947,44 @@ $('#stNotes').onclick=()=>ACTIONS.toggleNotes();
 $('#zoomRange').addEventListener('input',e=>{zoomFit=false;zoom=+e.target.value/100;renderStage();});
 $('#zoomIn').onclick=()=>{zoomFit=false;zoom=clamp(zoom+0.1,0.25,2);renderStage();};
 $('#zoomOut').onclick=()=>{zoomFit=false;zoom=clamp(zoom-0.1,0.25,2);renderStage();};
-addEventListener('resize',()=>{renderStage();renderPane();if(show.on)renderShow();});
+addEventListener('resize',()=>{renderStage();renderPane();if(show.on)renderShow({});});
+document.addEventListener('fullscreenchange',()=>{
+  if(!show.on)return;
+  /* Keluar fullscreen (mis. Esc pertama di browser) tidak menutup
+     presentasi; fokus dikembalikan supaya tombol navigasi tetap jalan.
+     Esc berikutnya / tombol × yang menutup presentasi. */
+  show.fs=!!document.fullscreenElement;
+  $('#show').focus({preventScroll:true});
+});
 
-/* slideshow controls */
+/* slideshow controls: klik di mana saja = berikutnya */
 $('#show').addEventListener('click',e=>{
-  if(e.target.closest('#showBar'))return;
+  if(!show.on||e.target.closest('#showBar'))return;
+  if(e.target.closest('video,audio'))return;
   const elNode=e.target.closest('[data-el]');
   if(elNode){const el=deck.slides[show.idx].els.find(x=>x.id===elNode.dataset.el);
     if(el&&el.link){if(/^slide:(\d+)$/.test(el.link)){const n=+el.link.slice(6)-1;
-        if(deck.slides[n]){show.idx=n;show.step=0;renderShow();return;}}
+        const target=show.range.find(i=>i>=n);
+        if(target!=null){showGo(target,0);return;}}
       else if(/^https:\/\//i.test(el.link)){window.open(el.link,'_blank','noopener');return;}}}
   $('#show').classList.add('touch');
   if(deck.slides[show.idx].advClick===false)return;
   showNext(false);
 });
-$('#showNext').onclick=()=>showNext(false);
-$('#showPrev').onclick=()=>showPrev();
-$('#showExit').onclick=()=>endShow();
+$('#showNext').onclick=e=>{e.currentTarget.blur();showNext(false);};
+$('#showPrev').onclick=e=>{e.currentTarget.blur();showPrev();};
+$('#showExit').onclick=e=>{e.currentTarget.blur();endShow();};
 
 /* keyboard */
 document.addEventListener('keydown',e=>{
   if(show.on){
-    if(e.key==='Escape')endShow();
-    else if(['ArrowRight','ArrowDown',' ','PageDown','Enter'].includes(e.key)){e.preventDefault();showNext(false);}
-    else if(['ArrowLeft','ArrowUp','PageUp'].includes(e.key)){e.preventDefault();showPrev();}
-    else if(e.key==='Home'){show.idx=show.range[0];show.step=0;renderShow();}
-    else if(e.key==='End'){show.idx=show.range[show.range.length-1];show.step=0;renderShow();}
+    const next=['ArrowRight','ArrowDown',' ','Spacebar','PageDown','Enter'].includes(e.key)||e.code==='Space';
+    const prev=['ArrowLeft','ArrowUp','PageUp'].includes(e.key);
+    if(e.key==='Escape'){e.preventDefault();endShow();}
+    else if(next){e.preventDefault();if(!e.repeat)showNext(false);}
+    else if(prev){e.preventDefault();if(!e.repeat)showPrev();}
+    else if(e.key==='Home'){e.preventDefault();showFirst();}
+    else if(e.key==='End'){e.preventDefault();showLast();}
     return;
   }
   const ae=document.activeElement;
@@ -1879,18 +2020,25 @@ document.addEventListener('keydown',e=>{
   }
 });
 
+document.addEventListener('keyup',e=>{
+  /* Cegah Spasi/Enter yang dilepas menekan ulang tombol terakhir diklik. */
+  if(show.on&&(e.key===' '||e.key==='Enter'||e.code==='Space'))e.preventDefault();
+});
+
 /* ================= Template Galeri Flat UI ================= */
 function tx(x,y,w,h,html,size,color,o){
   o=o||{};const e=txtEl(o.ph||null,x,y,w,h,size,o.align||'left',html);
   e.color=color;e.font=o.font||'Poppins';e.bold=!!o.bold;e.italic=!!o.italic;
-  if(o.anim){e.anim=o.anim;e.animOrder=o.animOrder||0;}
+  /* Animasi template jalan otomatis saat slide tampil, supaya klik /
+     spasi di mode presentasi selalu pindah ke slide berikutnya. */
+  if(o.anim){e.anim=o.anim;e.animOrder=o.animOrder||0;e.animStart='after';e.animDelay=(o.animOrder||0)*0.15;}
   return e;
 }
 function shp(shape,x,y,w,h,fill,o){
   o=o||{};return {id:uid(),type:'shape',shape,x,y,w,h,html:o.html||'',font:o.font||'Poppins',
     size:o.size||24,color:o.color||'#ffffff',align:o.align||'center',bold:!!o.bold,italic:false,
-    fill,stroke:o.stroke||'none',strokeW:o.strokeW||3,anim:o.anim||'none',animStart:'click',
-    animDur:.6,animDelay:0,animOrder:o.animOrder||0,link:''};
+    fill,stroke:o.stroke||'none',strokeW:o.strokeW||3,anim:o.anim||'none',animStart:'after',
+    animDur:.6,animDelay:(o.animOrder||0)*0.15,animOrder:o.animOrder||0,link:''};
 }
 function pill(x,y,w,label,fill,color,align){
   return shp('round',x,y,w,46,fill,{html:esc(label),size:19,bold:true,color:color||'#ffffff',align:align||'center'});
@@ -2067,7 +2215,7 @@ function chartSlide(t){
     tx(80,122,1000,90,'Lihat Perbandingannya',42,p.ink,{bold:true,anim:'fade'}),
     shp('round',80,240,760,420,p.card),
     {id:uid(),type:'chart',x:120,y:272,w:680,h:360,chart:{kind:'bar',labels:t.chart.labels,values:t.chart.values},
-     anim:'fade',animStart:'click',animDur:.6,animDelay:0,animOrder:0}];
+     anim:'fade',animStart:'after',animDur:.6,animDelay:.15,animOrder:1}];
   t.stats.forEach((s,i)=>{
     els.push(shp('round',880,240+i*146,320,128,p.card),
       tx(912,258+i*146,260,62,s[0],40,p.pri,{bold:true}),
@@ -2101,28 +2249,125 @@ function closingSlide(t){
     tx(390,570,500,40,'nama@email.com  •  08xx-xxxx-xxxx',19,p.onPri,{font:'Plus Jakarta Sans',align:'center'}),
   ],'Slide penutup. Ganti kontak dengan kontak Anda yang sebenarnya.');
 }
+/* Tandai peran warna tiap objek template (bg/ink/pri/…) supaya klik tema
+   atau varian di Design bisa mewarnai ulang seluruh template, bukan hanya
+   mengganti nomor tema tanpa perubahan terlihat. */
+function tagTemplateRoles(t,slides){
+  const p=t.p,eq=(a,b)=>String(a||'').toLowerCase()===String(b||'').toLowerCase();
+  const pick=(c,order)=>order.find(k=>eq(c,p[k]))||null;
+  slides.forEach(s=>{
+    const bgRole=pick(s.bg,['pri','bg','card','sec','acc','ink']);
+    if(bgRole)s.bgRole=bgRole;
+    s.els.forEach(e=>{
+      if(e.type==='shape'){
+        const fr=pick(e.fill,['pri','sec','acc','card','bg','ink','mut','onPri']);
+        if(fr)e.fillRole=fr;
+        const sr=pick(e.stroke,['pri','sec','acc','ink','mut']);
+        if(sr)e.strokeRole=sr;
+        const cr=pick(e.color,['onPri','pri','ink','mut','bg','sec','acc']);
+        if(cr)e.colorRole=cr;
+      }else if(e.type==='text'){
+        const cr=pick(e.color,['ink','mut','onPri','pri','sec','acc','bg','card']);
+        if(cr)e.colorRole=cr;
+      }
+    });
+  });
+  return slides;
+}
 function buildTemplateSlides(t){
   const slides=[coverSlide(t),cardsSlide(t)];
   if(t.cat==='Infografis')slides.push(chartSlide(t),processSlide(t));
   else slides.push(dataSlide(t),chartSlide(t));
   slides.push(closingSlide(t));
-  return slides;
+  return tagTemplateRoles(t,slides);
+}
+function deckHasContent(){
+  return deck.slides.length>1||deck.slides.some(s=>s.bgImg||(s.ink&&s.ink.length)||
+    (s.comments&&s.comments.length)||s.els.some(e=>e.type!=='text'||plainText(e.html).trim()));
 }
 async function applyTemplate(id){
   const t=TEMPLATES.find(x=>x.id===id);if(!t)return;
-  if(undoStack.length){
-    const i=await confirmDlg('Pakai template “'+t.name+'”?',
+  if(deckHasContent()){
+    const i=await confirmDlg('Pakai template “'+t.name.replace(/&amp;/g,'&')+'”?',
       'Slide saat ini akan diganti dengan slide contoh template ini. Tenang, perubahan bisa diurungkan dengan <b>Ctrl+Z</b>.',
       [{label:'Pakai Template',primary:true},{label:'Batal'}]);
     if(i!==0)return;
   }
   mutate(()=>{
-    deck.slides=buildTemplateSlides(t);deck.theme=t.theme;deck.variant=0;deck.templateId=t.id;
+    deck.slides=buildTemplateSlides(t);deck.theme=t.theme;deck.variant=0;
+    deck.templateId=t.id;deck.palette={...t.p};
     if(!deck.name||deck.name==='Presentasi Tanpa Judul')deck.name=t.name.replace(/&amp;/g,'&');
     cur=0;selId=null;
   });
   if(innerWidth<=900){panelOpen=false;renderPanel();renderStage();renderPane();}
   toast('Template '+t.name.replace(/&amp;/g,'&')+' diterapkan — klik teksnya untuk mengedit.');
+}
+/* ===== Terapkan tema/varian Design ke seluruh slide ===== */
+function currentPalette(){
+  if(deck.palette&&typeof deck.palette==='object')return deck.palette;
+  const t=TEMPLATES.find(x=>x.id===deck.templateId);
+  return t?{...t.p}:null;
+}
+function designPalette(t,vi){
+  const v=VARIANTS[vi]||VARIANTS[0],onAccent=contrastOn(t.accent);
+  return {
+    bg:!v.bg?t.bg:v.bg==='accent'?t.accent:v.bg==='soft'?t.accent+'22':v.bg,
+    ink:v.bg==='accent'?onAccent:(v.ink||t.title),
+    mut:v.bg==='accent'?onAccent:(v.ink?'#d9d9d9':t.sub),
+    pri:t.accent,sec:t.bar,acc:t.accent,onPri:onAccent,
+    card:v.ink?(v.bg==='accent'&&onAccent!=='#ffffff'?'#00000014':'#ffffff24')
+      :(vi===3?'#ffffff':t.accent+'1f'),
+  };
+}
+function applyDesign(themeIdx,variantIdx,label){
+  const oldTheme=theme(),newTheme=THEMES[themeIdx]||oldTheme,pal=currentPalette();
+  const eq=(a,b)=>String(a||'').toLowerCase()===String(b||'').toLowerCase();
+  mutate(()=>{
+    deck.theme=themeIdx;deck.variant=variantIdx;
+    if(pal){
+      const np=designPalette(newTheme,variantIdx);
+      deck.slides.forEach(s=>{
+        if(s.bgRole&&np[s.bgRole])s.bg=np[s.bgRole];
+        s.els.forEach(e=>{
+          if(e.fillRole&&np[e.fillRole])e.fill=np[e.fillRole];
+          else if(eq(e.fill,oldTheme.accent))e.fill=newTheme.accent;
+          else if(eq(e.fill,oldTheme.bar))e.fill=newTheme.bar;
+          if(e.strokeRole&&np[e.strokeRole])e.stroke=np[e.strokeRole];
+          if(e.colorRole&&np[e.colorRole])e.color=np[e.colorRole];
+          else if(eq(e.color,oldTheme.accent))e.color=newTheme.accent;
+          if(e.font==='Poppins'||e.font==='Plus Jakarta Sans'||e.font===oldTheme.font)
+            e.font=newTheme.font;
+        });
+      });
+      deck.palette=np;
+    }else{
+      /* Slide kosong / buatan sendiri: latar mengikuti tema+varian, dan
+         bentuk/ikon berwarna aksen lama ikut warna aksen baru. */
+      deck.slides.forEach(s=>{
+        if(!s.bgImg){s.bg='';delete s.bgRole;}
+        s.els.forEach(e=>{
+          if(eq(e.fill,oldTheme.accent))e.fill=newTheme.accent;
+          else if(eq(e.fill,oldTheme.bar))e.fill=newTheme.bar;
+          if(eq(e.stroke,oldTheme.accent))e.stroke=newTheme.accent;
+          if(eq(e.color,oldTheme.accent))e.color=newTheme.accent;
+        });
+      });
+    }
+  });
+  toast('Desain '+label+' diterapkan ke semua slide.');
+}
+function applyTheme(i){applyDesign(i,deck.variant,'tema '+THEMES[i].name);}
+function applyVariant(i){applyDesign(deck.theme,i,'varian '+VARIANTS[i].name);}
+function isPristineTemplateDeck(d){
+  const t=TEMPLATES.find(x=>x.id===d.templateId);
+  if(!t||!Array.isArray(d.slides))return false;
+  /* Samakan dulu lewat sanitizeDeck (field bawaan, id baru), dan abaikan
+     perbedaan animStart/animDelay dari versi template lama. */
+  const norm=slides=>JSON.stringify(slides,(k,v)=>
+    ['id','bgRole','colorRole','fillRole','strokeRole','animStart','animDelay']
+      .includes(k)?undefined:v);
+  const fresh=sanitizeDeck({slides:buildTemplateSlides(t)});
+  return norm(d.slides)===norm(fresh.slides);
 }
 
 /* ================= Panel template (task pane) ================= */
@@ -2253,8 +2498,8 @@ function panelAction(pact,anchor){
     toast(pen.name+' aktif — coret di atas slide.');}
   else if(kind==='clearInk'){if(!slide().ink.length){toast('Tidak ada coretan di slide ini.');return;}
     mutate(()=>slide().ink=[]);}
-  else if(kind==='theme')mutate(()=>deck.theme=+arg);
-  else if(kind==='variant')mutate(()=>deck.variant=+arg);
+  else if(kind==='theme')applyTheme(+arg);
+  else if(kind==='variant')applyVariant(+arg);
   else if(kind==='bg')formatBackground();
   else if(kind==='slideSize')ACTIONS.slideSize(anchor);
   else if(kind==='tr'){mutate(()=>slide().transition=arg);ACTIONS.trPreview();}
@@ -2280,16 +2525,23 @@ function setupTaskPane(){
 
 /* ================= Init ================= */
 (function init(){
-  let restored=false;
+  let restored=false,resetToBlank=false;
   try{
     const saved=localStorage.getItem('slidely-autosave');
     if(saved){const d=sanitizeDeck(JSON.parse(saved));if(d&&d.slides&&d.slides.length){deck=d;restored=true;}}
   }catch(e){}
-  if(!restored)deck=newDeck();
+  /* Simpanan lama yang masih berupa template contoh utuh (belum diedit)
+     diganti slide kosong; presentasi yang sudah diedit tetap dipulihkan. */
+  if(restored&&isPristineTemplateDeck(deck)){
+    deck=newDeck();restored=false;resetToBlank=true;
+    try{localStorage.removeItem('slidely-autosave');}catch(e){}
+  }
+  if(!restored&&!resetToBlank)deck=newDeck();
   deck.slides.forEach(s=>{s.ink=s.ink||[];s.comments=s.comments||[];});
   setupTaskPane();
   renderAll();
   if(restored)setTimeout(()=>toast('Presentasi terakhir dipulihkan dari simpan otomatis.'),400);
+  else if(resetToBlank)setTimeout(()=>toast('Mulai dari slide kosong — klik tab Design untuk memilih tema atau template.'),400);
 })();
 </script>
 <script>if("serviceWorker" in navigator){addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}))}</script></body>
