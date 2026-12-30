@@ -10,6 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Carlito:ital,wght@0,400;0,700;1,400;1,700&family=Poppins:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@400;600;700;800&family=Montserrat:wght@600;700;800&family=Archivo:wght@500;700;800;900&family=Nunito:wght@400;700;800;900&family=Playfair+Display:ital,wght@0,600;0,700;1,600&family=Lora:ital,wght@0,600;1,500&family=Bebas+Neue&family=IBM+Plex+Mono:wght@400;600;700&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/gh/gitbrent/pptxgenjs@3.12.0/dist/pptxgen.bundle.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
 <style>
 :root{
   --accent:#c43e1c; --accent-dark:#a33114; --accent-soft:#fbe9e2; --accent-softer:#fdf3ef;
@@ -289,7 +290,7 @@ a{color:var(--accent-dark)}
   #panel{position:fixed;right:0;top:0;bottom:0;width:min(344px,92vw);flex:none;box-shadow:-12px 0 32px rgba(0,0,0,.25);z-index:300;padding-top:max(14px,env(safe-area-inset-top,0px))}
 }
 </style>
-<link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" sizes="192x192" href="slidely-192.png"><link rel="apple-touch-icon" href="slidely-192.png"><meta name="theme-color" content="#c43e1c"></head>
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" sizes="192x192" href="slidely-192.png"><link rel="apple-touch-icon" href="slidely-192.png"><meta name="theme-color" content="#c2410c"></head>
 <body>
 <div id="app">
   <header id="titlebar">
@@ -336,7 +337,7 @@ a{color:var(--accent-dark)}
 </div>
 <div id="printArea"></div>
 <div id="toast" role="status"></div>
-<input type="file" id="fileOpen" accept=".slidely,.json,application/json" hidden>
+<input type="file" id="fileOpen" accept=".slidely,.json,.pptx,application/json,application/vnd.openxmlformats-officedocument.presentationml.presentation" hidden>
 <input type="file" id="mediaOpen" accept="image/*,video/*,audio/*" hidden>
 <script>
 "use strict";
@@ -415,6 +416,10 @@ let deck, cur=0, selId=null, tab='Home', zoomFit=true, zoom=1, scale=0.6;
 let undoStack=[], redoStack=[], clipboardEl=null, drawTool='select', pen={color:'#000000',width:4,alpha:1,name:'Pen: Hitam'};
 let showComments=true, hideInk=false, viewMode='normal', showRuler=true, showGrid=false, showGuides=false, colorMode='color';
 let animPainter=null, spellOn=true;
+/* Tautan ke file Google Drive asal (diisi saat file dibuka dari DriveHub):
+   {fileId,acctEmail,name,originalMimeType}. Selama terisi, Simpan/Ctrl+S
+   menulis kembali ke file Drive yang sama, bukan mengunduh salinan. */
+let driveLink=null, driveSaving=false;
 const SH=()=>deck&&deck.ratio==='4:3'?960:720;
 const slide=()=>deck?deck.slides[cur]:null;
 const theme=()=>THEMES[deck?deck.theme:0]||THEMES[0];
@@ -501,7 +506,8 @@ function markDirty(){
   clearTimeout(saveTimer);
   saveTimer=setTimeout(()=>{
     try{localStorage.setItem('slidely-autosave',snapshot());}catch(e){}
-    $('#saveStatus').classList.remove('dirty');$('#saveStatus .txt').textContent='Tersimpan otomatis';
+    $('#saveStatus').classList.remove('dirty');
+    $('#saveStatus .txt').textContent=driveLink?'Tersimpan otomatis — Ctrl+S ke Drive':'Tersimpan otomatis';
   },500);
 }
 function mutate(fn){pushUndo();fn();markDirty();renderAll();}
@@ -1153,10 +1159,15 @@ function download(name,blob){
   document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove();},800);
 }
 function safeName(){return (deck.name||'Presentasi').replace(/[\\/:*?"<>|]/g,'-');}
-function saveFile(){
+function downloadCopy(){
   download(safeName()+'.slidely',new Blob([JSON.stringify(deck)],{type:'application/json'}));
-  $('#saveStatus').classList.remove('dirty');$('#saveStatus .txt').textContent='Tersimpan';
-  toast('Presentasi disimpan sebagai berkas .slidely');
+  $('#saveStatus').classList.remove('dirty');
+  $('#saveStatus .txt').textContent=driveLink?'Tersimpan otomatis — Ctrl+S ke Drive':'Tersimpan';
+  toast('Salinan presentasi diunduh sebagai berkas .slidely');
+}
+function saveFile(){
+  if(driveLink)return saveToDrive();
+  downloadCopy();return true;
 }
 /* sanitize imported decks: allowlist HTML, safe URL schemes only */
 function safeURL(u,allowSlide){
@@ -1282,12 +1293,19 @@ function sanitizeDeck(d){
   return d;
 }
 async function openFile(file){
+  const ext=(file.name.match(/\.([a-z0-9]+)$/i)||[])[1];
   try{
-    const data=sanitizeDeck(JSON.parse(await file.text()));
+    let data;
+    if(ext&&ext.toLowerCase()==='pptx')data=await importPPTX(await file.arrayBuffer(),file.name);
+    else if(ext&&ext.toLowerCase()==='ppt')throw new Error('ppt-lama');
+    else data=sanitizeDeck(JSON.parse(await file.text()));
     if(!data.slides||!data.slides.length)throw new Error('format');
-    pushUndo();deck=data;cur=0;selId=null;markDirty();renderAll();
+    pushUndo();deck=data;cur=0;selId=null;setDriveLink(null);markDirty();renderAll();
     toast('Presentasi dibuka: '+deck.name);
-  }catch(e){toast('Berkas tidak bisa dibuka. Pilih berkas .slidely dari Slidely.');}
+  }catch(e){
+    if(e&&e.message==='ppt-lama')toast('Format .ppt lama belum bisa dibuka. Simpan dulu sebagai .pptx di PowerPoint/Google Slides, lalu buka lagi.');
+    else toast('Berkas tidak bisa dibuka. Pilih berkas .pptx atau .slidely.');
+  }
 }
 async function closeDeck(){
   const dirty=$('#saveStatus').classList.contains('dirty')||undoStack.length>0;
@@ -1295,14 +1313,13 @@ async function closeDeck(){
     const i=await confirmDlg('Tutup presentasi?','Ada perubahan pada <b>'+esc(deck.name)+'</b>. Simpan sebelum menutup?',
       [{label:'Simpan',primary:true},{label:'Jangan Simpan'},{label:'Batal'}]);
     if(i===2)return;
-    if(i===0)saveFile();
+    if(i===0){const ok=await saveFile();if(ok===false)return;}
   }
-  deck=newDeck();cur=0;selId=null;undoStack=[];redoStack=[];
+  deck=newDeck();cur=0;selId=null;undoStack=[];redoStack=[];setDriveLink(null);
   try{localStorage.removeItem('slidely-autosave');}catch(e){}
   markDirty();renderAll();toast('Presentasi baru dibuat.');
 }
-function exportPPTX(){
-  if(typeof PptxGenJS==='undefined'){toast('Pustaka ekspor belum termuat — periksa koneksi lalu coba lagi.');return;}
+function buildPPTX(){
   const pptx=new PptxGenJS();
   pptx.defineLayout({name:'SLIDELY',width:13.333,height:deck.ratio==='4:3'?10:7.5});
   pptx.layout='SLIDELY';pptx.title=deck.name;pptx.author='Slidely';
@@ -1342,7 +1359,490 @@ function exportPPTX(){
     if(deck.footer.showNum)sl.addText(String(idx+1),{x:12.3,y:(deck.ratio==='4:3'?9.4:6.9),w:0.7,h:0.4,fontSize:12,color:'808080',align:'right'});
     if(s.notes)sl.addNotes(s.notes);
   });
-  pptx.writeFile({fileName:safeName()+'.pptx'}).then(()=>toast('Diekspor ke PowerPoint (.pptx).'));
+  return pptx;
+}
+function exportPPTX(){
+  if(typeof PptxGenJS==='undefined'){toast('Pustaka ekspor belum termuat — periksa koneksi lalu coba lagi.');return;}
+  buildPPTX().writeFile({fileName:safeName()+'.pptx'}).then(()=>toast('Diekspor ke PowerPoint (.pptx).'));
+}
+/* ================= Impor PowerPoint (.pptx) =================
+   Membaca paket OOXML: urutan slide + ukuran dari presentation.xml,
+   warna tema dari theme1.xml, lalu tiap slide diurai menjadi elemen
+   Slidely (teks/placeholder, bentuk, gambar, tabel, catatan pembicara).
+   File Presentasi Google yang dikirim DriveHub sudah diekspor menjadi
+   .pptx, jadi jalur ini juga yang membuka file dari Drive. */
+const PPTX_MIME='application/vnd.openxmlformats-officedocument.presentationml.presentation';
+function xmlDoc(text){return new DOMParser().parseFromString(text,'application/xml');}
+function xKids(node,name){return node?[...node.children].filter(c=>c.localName===name):[];}
+function xKid(node,name){return xKids(node,name)[0]||null;}
+function xFind(node,name){return node?[...node.getElementsByTagNameNS('*',name)]:[];}
+function xFirst(node,name){return xFind(node,name)[0]||null;}
+function relsPath(part){const i=part.lastIndexOf('/');return part.slice(0,i)+'/_rels/'+part.slice(i+1)+'.rels';}
+function resolvePart(basePart,target){
+  if(!target)return'';
+  if(target.startsWith('/'))return target.slice(1);
+  const parts=basePart.split('/').slice(0,-1);
+  target.split('/').forEach(p=>{if(p==='..')parts.pop();else if(p&&p!=='.')parts.push(p);});
+  return parts.join('/');
+}
+async function partRels(zip,part){
+  const map={};const f=zip.file(relsPath(part));if(!f)return map;
+  const doc=xmlDoc(await f.async('text'));
+  xFind(doc,'Relationship').forEach(r=>{map[r.getAttribute('Id')]={target:resolvePart(part,r.getAttribute('Target')||''),
+    type:r.getAttribute('Type')||'',mode:r.getAttribute('TargetMode')||''};});
+  return map;
+}
+function shadeColor(hex,node){
+  let [r,g,b]=[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+  xKids(node,'tint').forEach(t=>{const v=(+t.getAttribute('val')||0)/100000;r+=(255-r)*v;g+=(255-g)*v;b+=(255-b)*v;});
+  xKids(node,'shade').forEach(t=>{const v=(+t.getAttribute('val')||0)/100000;r*=v;g*=v;b*=v;});
+  const lumMod=xKid(node,'lumMod'),lumOff=xKid(node,'lumOff');
+  if(lumMod||lumOff){const m=lumMod?(+lumMod.getAttribute('val')||100000)/100000:1;
+    const o=lumOff?(+lumOff.getAttribute('val')||0)/100000*255:0;
+    r=r*m+o;g=g*m+o;b=b*m+o;}
+  const h=v=>'#'+[r,g,b].map(x=>clamp(Math.round(x),0,255).toString(16).padStart(2,'0')).join('');
+  return h();
+}
+function fillColor(fillNode,themeColors){
+  if(!fillNode)return null;
+  const srgb=xKid(fillNode,'srgbClr');
+  if(srgb)return shadeColor('#'+(srgb.getAttribute('val')||'000000'),srgb);
+  const sys=xKid(fillNode,'sysClr');
+  if(sys&&sys.getAttribute('lastClr'))return shadeColor('#'+sys.getAttribute('lastClr'),sys);
+  const sch=xKid(fillNode,'schemeClr');
+  if(sch){
+    const alias={bg1:'lt1',tx1:'dk1',bg2:'lt2',tx2:'dk2'};
+    const key=alias[sch.getAttribute('val')]||sch.getAttribute('val');
+    if(themeColors[key])return shadeColor(themeColors[key],sch);
+  }
+  return null;
+}
+function solidFillColor(parent,themeColors){
+  if(!parent)return null;
+  if(xKid(parent,'noFill'))return 'transparent';
+  const grad=xKid(parent,'gradFill');
+  if(grad){const stop=xFirst(grad,'gs');if(stop)return fillColor(stop,themeColors);}
+  return fillColor(xKid(parent,'solidFill'),themeColors);
+}
+const PRST_MAP={rect:'rect',roundRect:'round',ellipse:'ellipse',triangle:'triangle',rtTriangle:'rtriangle',
+  diamond:'diamond',parallelogram:'parallelogram',trapezoid:'trapezoid',pentagon:'pentagon',homePlate:'pentagon',
+  hexagon:'hexagon',rightArrow:'arrow',chevron:'chevron',star5:'star',heart:'heart',moon:'moon',donut:'donut',
+  wedgeRoundRectCallout:'callout',wedgeRectCallout:'callout',rectangularCallout:'callout',blockArc:'arch',
+  chord:'arch',line:'line',straightConnector1:'line',bentConnector3:'line'};
+const FONT_MAP={'calibri':'Calibri','arial':'Arial','georgia':'Georgia','times new roman':'Times New Roman',
+  'verdana':'Verdana','trebuchet ms':'Trebuchet MS','courier new':'Courier New','comic sans ms':'Comic Sans MS',
+  'impact':'Impact','poppins':'Poppins','montserrat':'Montserrat','nunito':'Nunito','archivo':'Archivo',
+  'plus jakarta sans':'Plus Jakarta Sans','playfair display':'Playfair Display','lora':'Lora',
+  'bebas neue':'Bebas Neue','ibm plex mono':'IBM Plex Mono','carlito':'Carlito',
+  'arial narrow':'Arial','helvetica':'Arial','garamond':'Georgia','cambria':'Georgia'};
+async function importPPTX(buffer,fileName){
+  if(typeof JSZip==='undefined')throw new Error('jszip');
+  const zip=await JSZip.loadAsync(buffer);
+  const presFile=zip.file('ppt/presentation.xml');
+  if(!presFile)throw new Error('format');
+  const pres=xmlDoc(await presFile.async('text'));
+  const presRels=await partRels(zip,'ppt/presentation.xml');
+  const sz=xFirst(pres,'sldSz');
+  const slideCx=sz?+sz.getAttribute('cx')||12192000:12192000;
+  const slideCy=sz?+sz.getAttribute('cy')||6858000:6858000;
+  const ratio=slideCx/slideCy<1.5?'4:3':'16:9';
+  const deckH=ratio==='4:3'?960:720;
+  const kx=W/slideCx,ky=deckH/slideCy;
+  /* warna tema */
+  const themeColors={dk1:'#000000',lt1:'#ffffff',dk2:'#44546a',lt2:'#e7e6e6',accent1:'#4472c4',
+    accent2:'#ed7d31',accent3:'#a5a5a5',accent4:'#ffc000',accent5:'#5b9bd5',accent6:'#70ad47',
+    hlink:'#0563c1',folHlink:'#954f72'};
+  const themePart=Object.values(presRels).find(r=>/theme/.test(r.type));
+  const themeFile=zip.file(themePart?themePart.target:'ppt/theme/theme1.xml');
+  if(themeFile){
+    const tdoc=xmlDoc(await themeFile.async('text'));
+    const scheme=xFirst(tdoc,'clrScheme');
+    if(scheme)[...scheme.children].forEach(c=>{
+      const srgb=xKid(c,'srgbClr'),sys=xKid(c,'sysClr');
+      const v=srgb?srgb.getAttribute('val'):(sys?sys.getAttribute('lastClr'):null);
+      if(v)themeColors[c.localName]='#'+v.toLowerCase();
+    });
+  }
+  const mediaCache={};
+  async function mediaDataUrl(part){
+    if(mediaCache[part]!==undefined)return mediaCache[part];
+    const f=zip.file(part);let url='';
+    if(f){
+      const ext=(part.match(/\.([a-z0-9]+)$/i)||[])[1]||'';
+      const mime={png:'image/png',jpg:'image/jpeg',jpeg:'image/jpeg',gif:'image/gif',
+        bmp:'image/bmp',webp:'image/webp'}[ext.toLowerCase()];
+      if(mime)url='data:'+mime+';base64,'+(await f.async('base64'));
+    }
+    mediaCache[part]=url;return url;
+  }
+  function runStyle(rPr){
+    if(!rPr)return{};
+    const latin=xKid(rPr,'latin');
+    return{size:rPr.getAttribute('sz')?Math.round(+rPr.getAttribute('sz')/100*4/3):null,
+      bold:rPr.getAttribute('b')==='1',italic:rPr.getAttribute('i')==='1',
+      underline:!!rPr.getAttribute('u')&&rPr.getAttribute('u')!=='none',
+      font:latin?FONT_MAP[(latin.getAttribute('typeface')||'').toLowerCase()]||null:null,
+      color:fillColor(xKid(rPr,'solidFill'),themeColors)};
+  }
+  /* txBody -> {html, first style, align} */
+  function parseTextBody(txBody,ph){
+    const paras=xKids(txBody,'p');let first=null,align=null;const blocks=[];
+    paras.forEach(p=>{
+      const pPr=xKid(p,'pPr');
+      const algn=pPr?pPr.getAttribute('algn'):null;
+      if(!align&&algn)align={ctr:'center',r:'right',just:'justify',l:'left'}[algn]||null;
+      const lvl=pPr?+pPr.getAttribute('lvl')||0:0;
+      let bullet=ph==='content';
+      if(pPr){if(xKid(pPr,'buNone'))bullet=false;
+        else if(xKid(pPr,'buChar')||xKid(pPr,'buAutoNum'))bullet=true;}
+      let html='';
+      [...p.children].forEach(n=>{
+        if(n.localName==='br'){html+='<br>';return;}
+        if(n.localName!=='r'&&n.localName!=='fld')return;
+        const t=xKid(n,'t');const text=t?t.textContent:'';
+        if(!text)return;
+        const st=runStyle(xKid(n,'rPr'));
+        if(!first&&(st.size||st.color||st.font))first=st;
+        let seg=esc(text);
+        if(st.underline)seg='<u>'+seg+'</u>';
+        if(st.italic)seg='<i>'+seg+'</i>';
+        if(st.bold)seg='<b>'+seg+'</b>';
+        html+=seg;
+      });
+      blocks.push({html,bullet,lvl});
+    });
+    while(blocks.length&&!blocks[blocks.length-1].html.replace(/<br>/g,''))blocks.pop();
+    let html='',inList=false;
+    blocks.forEach(b=>{
+      if(b.bullet){if(!inList){html+='<ul>';inList=true;}
+        html+='<li>'+('&nbsp;&nbsp;&nbsp;'.repeat(Math.min(b.lvl,3)))+(b.html||'<br>')+'</li>';}
+      else{if(inList){html+='</ul>';inList=false;}
+        html+='<div>'+(b.html||'<br>')+'</div>';}
+    });
+    if(inList)html+='</ul>';
+    return{html,first:first||{},align};
+  }
+  function xfrmOf(spPr){
+    const xf=spPr?xKid(spPr,'xfrm'):null;if(!xf)return null;
+    const off=xKid(xf,'off'),ext=xKid(xf,'ext');
+    if(!off||!ext)return null;
+    return{x:+off.getAttribute('x')||0,y:+off.getAttribute('y')||0,
+      w:+ext.getAttribute('cx')||0,h:+ext.getAttribute('cy')||0,
+      rot:xf.getAttribute('rot')?Math.round(+xf.getAttribute('rot')/60000):0};
+  }
+  async function parseShapes(parent,rels,tr,bgDark){
+    const els=[];
+    for(const node of [...parent.children]){
+      if(node.localName==='grpSp'){
+        const grpPr=xKid(node,'grpSpPr'),xf=xfrmOf(grpPr);
+        const xfNode=grpPr?xKid(grpPr,'xfrm'):null;
+        const chOff=xfNode?xKid(xfNode,'chOff'):null,chExt=xfNode?xKid(xfNode,'chExt'):null;
+        if(xf&&chOff&&chExt){
+          const sx=xf.w/(+chExt.getAttribute('cx')||xf.w),sy=xf.h/(+chExt.getAttribute('cy')||xf.h);
+          const sub={ox:tr.ox+(xf.x-(+chOff.getAttribute('x')||0)*sx)*tr.sx,
+            oy:tr.oy+(xf.y-(+chOff.getAttribute('y')||0)*sy)*tr.sy,
+            sx:tr.sx*sx,sy:tr.sy*sy};
+          els.push(...await parseShapes(node,rels,sub,bgDark));
+        }else els.push(...await parseShapes(node,rels,tr,bgDark));
+        continue;
+      }
+      if(node.localName==='pic'){
+        const spPr=xKid(node,'spPr'),xf=xfrmOf(spPr);if(!xf)continue;
+        const blip=xFirst(node,'blip');
+        const rid=blip?(blip.getAttribute('r:embed')||blip.getAttributeNS(
+          'http://schemas.openxmlformats.org/officeDocument/2006/relationships','embed')):null;
+        const rel=rid?rels[rid]:null;if(!rel)continue;
+        const src=await mediaDataUrl(rel.target);if(!src)continue;
+        els.push({id:uid(),type:'image',ph:null,src,alt:'',
+          x:Math.round(tr.ox+xf.x*tr.sx),y:Math.round(tr.oy+xf.y*tr.sy),
+          w:Math.round(xf.w*tr.sx),h:Math.round(xf.h*tr.sy),rot:xf.rot,html:''});
+        continue;
+      }
+      if(node.localName==='graphicFrame'){
+        const xf=xfrmOf(node);const tbl=xFirst(node,'tbl');
+        if(!xf||!tbl)continue;
+        const rows=xKids(tbl,'tr').map(trNode=>xKids(trNode,'tc').map(tc=>{
+          const tb=xKid(tc,'txBody');
+          return tb?xKids(tb,'p').map(p=>xFind(p,'t').map(t=>t.textContent).join('')).join('\n'):'';
+        }));
+        if(!rows.length)continue;
+        const firstTc=xFirst(tbl,'tc'),tcPr=firstTc?xKid(firstTc,'tcPr'):null;
+        els.push({id:uid(),type:'table',ph:null,rows,html:'',
+          head:solidFillColor(tcPr,themeColors)||'#c43e1c',size:20,font:null,
+          x:Math.round(tr.ox+xf.x*tr.sx),y:Math.round(tr.oy+xf.y*tr.sy),
+          w:Math.round(xf.w*tr.sx),h:Math.round(xf.h*tr.sy),rot:xf.rot});
+        continue;
+      }
+      if(node.localName!=='sp'&&node.localName!=='cxnSp')continue;
+      const spPr=xKid(node,'spPr'),xf=xfrmOf(spPr);if(!xf)continue;
+      const nvPr=xFirst(node,'nvPr'),phNode=nvPr?xKid(nvPr,'ph'):null;
+      const phType=phNode?(phNode.getAttribute('type')||'body'):null;
+      const ph=phType==='title'||phType==='ctrTitle'?'title':
+        phType==='subTitle'?'subtitle':phType?'content':null;
+      const geom=spPr?xKid(spPr,'prstGeom'):null;
+      const prst=geom?geom.getAttribute('prst'):'rect';
+      const fill=solidFillColor(spPr,themeColors);
+      const ln=spPr?xKid(spPr,'ln'):null;
+      const stroke=ln?fillColor(xKid(ln,'solidFill'),themeColors):null;
+      const txBody=xKid(node,'txBody');
+      const parsed=txBody?parseTextBody(txBody,ph):{html:'',first:{},align:null};
+      const hasText=!!plainText(parsed.html).trim();
+      const isShape=!ph&&(PRST_MAP[prst]&&prst!=='rect'||(fill&&fill!=='transparent')||stroke);
+      if(!hasText&&!isShape)continue;
+      const defSize=ph==='title'?59:ph==='subtitle'?37:ph==='content'?27:24;
+      const e=txtEl(ph,Math.round(tr.ox+xf.x*tr.sx),Math.round(tr.oy+xf.y*tr.sy),
+        Math.round(xf.w*tr.sx),Math.round(xf.h*tr.sy),
+        parsed.first.size||defSize,
+        parsed.align||(phType==='ctrTitle'?'center':'left'),parsed.html);
+      e.type=isShape?'shape':'text';
+      if(isShape){e.shape=PRST_MAP[prst]||'rect';
+        e.fill=fill&&fill!=='transparent'?fill:(stroke?'transparent':themeColors.accent1);
+        e.stroke=stroke||'none';
+        e.strokeW=ln&&ln.getAttribute('w')?Math.max(1,Math.round(+ln.getAttribute('w')/12700*4/3)):2.5;}
+      e.font=parsed.first.font||null;
+      e.color=parsed.first.color||(isShape&&e.fill!=='transparent'?contrastOn(e.fill):(bgDark?'#ffffff':'#262626'));
+      e.bold=!!parsed.first.bold;e.italic=!!parsed.first.italic;e.underline=!!parsed.first.underline;
+      if(xf.rot)e.rot=xf.rot;
+      els.push(e);
+    }
+    return els;
+  }
+  const sldIds=xFind(pres,'sldId');
+  const slides=[];
+  for(const sldId of sldIds){
+    const rid=sldId.getAttribute('r:id')||sldId.getAttributeNS(
+      'http://schemas.openxmlformats.org/officeDocument/2006/relationships','id');
+    const rel=presRels[rid];if(!rel)continue;
+    const part=rel.target,partFile=zip.file(part);if(!partFile)continue;
+    const doc=xmlDoc(await partFile.async('text'));
+    const rels=await partRels(zip,part);
+    const cSld=xFirst(doc,'cSld');
+    let bg='#ffffff',bgImg='';
+    const bgNode=cSld?xKid(cSld,'bg'):null;
+    if(bgNode){
+      const c=solidFillColor(xKid(bgNode,'bgPr'),themeColors);
+      if(c&&c!=='transparent')bg=c;
+      const blip=xFirst(bgNode,'blip');
+      const brid=blip?(blip.getAttribute('r:embed')||blip.getAttributeNS(
+        'http://schemas.openxmlformats.org/officeDocument/2006/relationships','embed')):null;
+      if(brid&&rels[brid])bgImg=await mediaDataUrl(rels[brid].target);
+    }
+    const spTree=cSld?xKid(cSld,'spTree'):null;
+    const els=spTree?await parseShapes(spTree,rels,{ox:0,oy:0,sx:kx,sy:ky},isDarkHex(bg)):[];
+    let notes='';
+    const notesRel=Object.values(rels).find(r=>/notesSlide/.test(r.type));
+    if(notesRel&&zip.file(notesRel.target)){
+      const ndoc=xmlDoc(await zip.file(notesRel.target).async('text'));
+      notes=xFind(ndoc,'sp').map(sp=>{
+        const nv=xFirst(sp,'nvPr'),ph=nv?xKid(nv,'ph'):null;
+        const t=ph?ph.getAttribute('type'):null;
+        if(t==='sldImg'||t==='sldNum')return'';
+        const tb=xKid(sp,'txBody');
+        return tb?xKids(tb,'p').map(p=>xFind(p,'t').map(x=>x.textContent).join('')).join('\n'):'';
+      }).filter(Boolean).join('\n').trim();
+    }
+    const sld=xFirst(doc,'sld');
+    slides.push({id:uid(),layout:'blank',bg,bgImg,transition:'none',trDur:1,trSound:'none',
+      advClick:true,advAfterOn:false,advAfter:5,
+      hidden:!!(sld&&sld.getAttribute('show')==='0'),
+      notes,els,ink:[],comments:[],narration:''});
+  }
+  if(!slides.length)throw new Error('format');
+  const name=String(fileName||'Presentasi').replace(/\.(pptx|ppt)$/i,'');
+  return sanitizeDeck({name,theme:0,variant:0,ratio,created:Date.now(),templateId:null,
+    designStyle:null,palette:null,
+    footer:{showDate:false,showNum:false,showFooter:false,text:'',dateFixed:''},
+    showOpts:{presenter:false,useTimings:true,mediaControls:true,narrations:true,loop:false},
+    slides});
+}
+
+/* ================= DriveHub: buka dari & simpan ke Google Drive =================
+   DriveHub mengirim file lewat IndexedDB "drivehub-handoff" (parameter
+   ?drivehub=<id>) dan/atau postMessage {type:"drivehub:file",...}.
+   Slidely membalas "drivehub:ready" saat menerima pengumuman dan
+   "drivehub:ack" setelah file terbuka. Untuk menyimpan kembali, token
+   akun dibaca dari sesi DriveHub di origin yang sama
+   (localStorage "drivehub.session.v1", cadangan IndexedDB
+   "drivehub-session") — token tidak pernah lewat URL. */
+const DRIVEHUB_ORIGIN='https://misteradotz.github.io';
+const openedHandoffs=new Set();
+function setDriveLink(link){
+  driveLink=link&&link.fileId?link:null;
+  try{
+    if(driveLink)localStorage.setItem('slidely-drive-link',JSON.stringify(driveLink));
+    else localStorage.removeItem('slidely-drive-link');
+  }catch(e){}
+  const btn=$('#tbSave');
+  if(btn)btn.title=driveLink?'Simpan ke Google Drive (Ctrl+S)':'Simpan (Ctrl+S)';
+}
+function driveToken(acctEmail){
+  const pick=data=>{
+    if(!data||!Array.isArray(data.accounts))return null;
+    const a=data.accounts.find(x=>x.email===acctEmail)||
+      (data.accounts.length===1?data.accounts[0]:null);
+    return a&&a.token?a.token:null;
+  };
+  try{
+    const raw=localStorage.getItem('drivehub.session.v1');
+    const tok=raw?pick(JSON.parse(raw)):null;
+    if(tok)return Promise.resolve(tok);
+  }catch(e){}
+  return new Promise(resolve=>{
+    if(!window.indexedDB){resolve(null);return;}
+    const req=indexedDB.open('drivehub-session',1);
+    req.onerror=()=>resolve(null);
+    req.onsuccess=()=>{
+      const db=req.result;
+      try{
+        const get=db.transaction('kv','readonly').objectStore('kv').get('session');
+        get.onsuccess=()=>{db.close();
+          try{resolve(get.result?pick(JSON.parse(get.result)):null);}catch(e){resolve(null);}};
+        get.onerror=()=>{db.close();resolve(null);};
+      }catch(e){db.close();resolve(null);}
+    };
+  });
+}
+async function saveToDrive(){
+  if(!driveLink||driveSaving)return false;
+  if(typeof PptxGenJS==='undefined'){toast('Pustaka ekspor belum termuat — periksa koneksi lalu coba lagi.');return false;}
+  driveSaving=true;
+  const st=$('#saveStatus');st.classList.add('dirty');st.querySelector('.txt').textContent='Menyimpan ke Drive…';
+  try{
+    const token=await driveToken(driveLink.acctEmail);
+    if(!token)throw new Error('Sesi DriveHub untuk '+(driveLink.acctEmail||'akun ini')+
+      ' tidak ditemukan. Buka DriveHub dan masuk lagi, lalu tekan Ctrl+S di sini.');
+    const blob=await buildPPTX().write({outputType:'blob'});
+    const resp=await fetch('https://www.googleapis.com/upload/drive/v3/files/'+
+      encodeURIComponent(driveLink.fileId)+'?uploadType=media&supportsAllDrives=true&fields=id,name,modifiedTime',
+      {method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':PPTX_MIME},body:blob});
+    if(resp.status===401)throw new Error('Sesi Google kedaluwarsa. Buka DriveHub untuk menyambung ulang akun '+
+      (driveLink.acctEmail||'')+', lalu tekan Ctrl+S lagi di sini.');
+    if(!resp.ok)throw new Error('Google menolak penyimpanan ('+resp.status+'). '+
+      (await resp.text()).slice(0,140));
+    /* Nama file mengikuti judul presentasi bila diubah. */
+    const isGoogle=/google-apps\.presentation/.test(driveLink.originalMimeType||'');
+    const wantName=safeName()+(isGoogle?'':'.pptx');
+    if(driveLink.name&&wantName!==driveLink.name){
+      const meta=await fetch('https://www.googleapis.com/drive/v3/files/'+
+        encodeURIComponent(driveLink.fileId)+'?supportsAllDrives=true',
+        {method:'PATCH',headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},
+         body:JSON.stringify({name:wantName})});
+      if(meta.ok)driveLink.name=wantName;
+    }
+    st.classList.remove('dirty');st.querySelector('.txt').textContent='Tersimpan di Drive';
+    toast('Tersimpan ke Google Drive: '+(driveLink.name||deck.name));
+    return true;
+  }catch(e){
+    st.classList.add('dirty');st.querySelector('.txt').textContent='Belum tersimpan ke Drive';
+    const o=dialog('<h2>Gagal menyimpan ke Drive</h2><p>'+esc(e.message||String(e))+'</p>'+
+      '<p>Perubahanmu tetap tersimpan otomatis di perangkat ini.</p>'+
+      '<div class="dactions"><button class="btn" id="sdDl">Unduh .pptx</button>'+
+      '<button class="btn primary" data-x>Tutup</button></div>');
+    o.querySelector('[data-x]').onclick=()=>o.remove();
+    o.querySelector('#sdDl').onclick=()=>{o.remove();exportPPTX();};
+    return false;
+  }finally{driveSaving=false;}
+}
+async function openDrivePayload(p){
+  const ext=((p.name||'').match(/\.([a-z0-9]+)$/i)||[])[1];
+  const kind=ext?ext.toLowerCase():'';
+  try{
+    let data;
+    if(kind==='ppt')throw new Error('ppt-lama');
+    if(kind==='pptx'||p.mimeType===PPTX_MIME)
+      data=await importPPTX(p.arrayBuffer||await p.blob.arrayBuffer(),p.name);
+    else if(kind==='slidely'||kind==='json'){
+      const text=p.blob?await p.blob.text():new TextDecoder().decode(p.arrayBuffer);
+      data=sanitizeDeck(JSON.parse(text));
+      data.name=String(p.name||data.name).replace(/\.(slidely|json)$/i,'');
+    }else throw new Error('format');
+    if(!data.slides||!data.slides.length)throw new Error('format');
+    pushUndo();deck=data;cur=0;selId=null;undoStack=[];redoStack=[];
+    setDriveLink(p.driveFileId?{fileId:p.driveFileId,acctEmail:p.acctEmail||'',
+      /* Nama file Presentasi Google di Drive tanpa ekstensi; DriveHub
+         menambahkan .pptx pada hasil ekspornya. */
+      name:/google-apps\.presentation/.test(p.originalMimeType||'')?
+        String(p.name||'').replace(/\.pptx$/i,''):(p.name||''),
+      originalMimeType:p.originalMimeType||''}:null);
+    markDirty();renderAll();
+    $('#saveStatus').classList.remove('dirty');
+    $('#saveStatus .txt').textContent=driveLink?'Terbuka dari Drive — Ctrl+S untuk menyimpan':'Tersimpan otomatis';
+    toast('Terbuka dari DriveHub: '+deck.name+' ('+deck.slides.length+' slide). '+
+      (driveLink?'Tekan Ctrl+S untuk menyimpan kembali ke Drive.':''));
+    return true;
+  }catch(e){
+    if(e&&e.message==='ppt-lama')
+      dialog('<h2>Format .ppt lama</h2><p>“'+esc(p.name||'File ini')+'” masih format PowerPoint lama (.ppt) '+
+        'yang belum bisa dibuka Slidely. Buka file ini di Google Drive (Google Slides), lalu kembali ke '+
+        'DriveHub dan pilih <b>Buka di Slidely</b> lagi — atau simpan sebagai .pptx dulu.</p>'+
+        '<div class="dactions"><button class="btn primary" data-x>Mengerti</button></div>')
+        .querySelector('[data-x]').onclick=function(){this.closest('.overlay').remove();};
+    else toast('File dari DriveHub tidak bisa dibuka di Slidely.');
+    return false;
+  }
+}
+function handoffFromIDB(id){
+  return new Promise(resolve=>{
+    if(!window.indexedDB){resolve(null);return;}
+    const req=indexedDB.open('drivehub-handoff',1);
+    req.onupgradeneeded=()=>{try{req.result.createObjectStore('files',{keyPath:'id'});}catch(e){}};
+    req.onerror=()=>resolve(null);
+    req.onsuccess=()=>{
+      const db=req.result;
+      try{
+        const tx=db.transaction('files','readwrite'),store=tx.objectStore('files');
+        const get=store.get(id);
+        get.onsuccess=()=>{const v=get.result||null;if(v)store.delete(id);resolve(v);};
+        get.onerror=()=>resolve(null);
+        tx.oncomplete=()=>db.close();
+      }catch(e){db.close();resolve(null);}
+    };
+  });
+}
+function ackHandoff(id,target,origin){
+  try{(target||window.opener||window.parent).postMessage(
+    {type:'drivehub:ack',handoffId:id,app:'slidely'},origin||DRIVEHUB_ORIGIN);}catch(e){}
+}
+async function receiveHandoff(id,target,origin){
+  if(!id||openedHandoffs.has(id))return;
+  const payload=await handoffFromIDB(id);
+  if(payload){
+    openedHandoffs.add(id);
+    await openDrivePayload(payload);
+    ackHandoff(id,target,origin);
+  }else if(target){
+    /* File belum ada di IndexedDB (origin berbeda): minta DriveHub
+       mengirimnya lewat postMessage. */
+    try{target.postMessage({type:'drivehub:ready',handoffId:id,app:'slidely'},origin);}catch(e){}
+  }
+}
+function initDriveHub(){
+  try{
+    const saved=localStorage.getItem('slidely-drive-link');
+    if(saved)setDriveLink(JSON.parse(saved));
+  }catch(e){}
+  addEventListener('message',async ev=>{
+    if(ev.origin!==DRIVEHUB_ORIGIN&&ev.origin!==location.origin)return;
+    const d=ev.data;if(!d||typeof d!=='object')return;
+    if(d.app&&d.app!=='slidely')return;
+    if(d.type==='drivehub:handoff')receiveHandoff(d.handoffId,ev.source,ev.origin);
+    else if(d.type==='drivehub:file'&&d.handoffId&&!openedHandoffs.has(d.handoffId)){
+      openedHandoffs.add(d.handoffId);
+      await openDrivePayload(d);
+      ackHandoff(d.handoffId,ev.source,ev.origin);
+    }
+  });
+  const id=new URLSearchParams(location.search).get('drivehub');
+  if(id){
+    toast('Membuka file dari DriveHub…');
+    receiveHandoff(id,window.opener,DRIVEHUB_ORIGIN).then(()=>{
+      try{history.replaceState(null,'',location.pathname);}catch(e){}
+      if(!openedHandoffs.has(id)&&window.opener){
+        try{window.opener.postMessage({type:'drivehub:request',handoffId:id,app:'slidely'},
+          DRIVEHUB_ORIGIN);}catch(e){}
+      }
+    });
+  }
 }
 function printDeck(){
   const vis=deck.slides.map((s,i)=>[s,i]).filter(([s])=>!s.hidden);
@@ -1362,7 +1862,8 @@ function printDeck(){
 function infoDlg(){
   const words=deck.slides.reduce((n,s)=>n+s.els.reduce((m,e)=>m+(plainText(e.html||'').trim()?plainText(e.html).trim().split(/\s+/).length:0),0),0);
   dialog(`<h2>Info</h2>
-    <div class="kv"><b>Nama berkas</b><span>${esc(deck.name)}.slidely</span></div>
+    <div class="kv"><b>Nama berkas</b><span>${esc(driveLink&&driveLink.name?driveLink.name:deck.name+'.slidely')}</span></div>
+    ${driveLink?`<div class="kv"><b>Tersimpan di</b><span>Google Drive${driveLink.acctEmail?' ('+esc(driveLink.acctEmail)+')':''}</span></div>`:''}
     <div class="kv"><b>Jumlah slide</b><span>${deck.slides.length}</span></div>
     <div class="kv"><b>Ukuran slide</b><span>${deck.ratio==='4:3'?'4:3 (10 × 7,5 inci)':'Layar lebar 16:9 (13,33 × 7,5 inci)'}</span></div>
     <div class="kv"><b>Tema</b><span>${esc(theme().name)}</span></div>
@@ -1374,10 +1875,16 @@ function infoDlg(){
 function fileMenu(anchor){
   openMenu(anchor,[
     {label:'Baru',icon:'file',sc:'Ctrl+N',fn:closeDeck},
-    {label:'Buka…',icon:'folder',sc:'Ctrl+O',fn:()=>$('#fileOpen').click()},
-    {label:'Simpan',icon:'save',sc:'Ctrl+S',fn:saveFile},
-    {label:'Simpan Sebagai…',icon:'save',fn:async()=>{const v=await promptDlg('Simpan Sebagai','Nama presentasi',deck.name);
-      if(v!=null&&v.trim()){deck.name=v.trim();renderAll();saveFile();}}},'-',
+    {label:'Buka… (.pptx / .slidely)',icon:'folder',sc:'Ctrl+O',fn:()=>$('#fileOpen').click()},
+    {label:driveLink?'Simpan ke Google Drive':'Simpan',icon:'save',sc:'Ctrl+S',fn:saveFile},
+    ...(driveLink?[
+      {label:'Unduh Salinan (.slidely)',icon:'save',fn:downloadCopy},
+      {label:'Putuskan dari Drive',icon:'x',fn:()=>{setDriveLink(null);markDirty();
+        toast('Terputus dari Drive. Simpan berikutnya mengunduh berkas .slidely.');}},
+    ]:[
+      {label:'Simpan Sebagai…',icon:'save',fn:async()=>{const v=await promptDlg('Simpan Sebagai','Nama presentasi',deck.name);
+        if(v!=null&&v.trim()){deck.name=v.trim();renderAll();saveFile();}}},
+    ]),'-',
     {label:'Ekspor ke PowerPoint (.pptx)',icon:'slide',fn:exportPPTX},
     {label:'Cetak / Ekspor PDF',icon:'print',sc:'Ctrl+P',fn:printDeck},'-',
     {label:'Info',icon:'info',fn:infoDlg},
@@ -2267,6 +2774,10 @@ $('#presentBtn').onclick=()=>startShow(cur);
 $('#deckName').addEventListener('input',e=>{deck.name=e.target.value;markDirty();});
 $('#notes').addEventListener('input',e=>{slide().notes=e.target.value;markDirty();});
 $('#fileOpen').addEventListener('change',e=>{if(e.target.files[0])openFile(e.target.files[0]);e.target.value='';});
+addEventListener('dragover',e=>e.preventDefault());
+addEventListener('drop',e=>{e.preventDefault();
+  const f=e.dataTransfer&&e.dataTransfer.files&&e.dataTransfer.files[0];
+  if(f&&/\.(pptx|ppt|slidely|json)$/i.test(f.name))openFile(f);});
 $('#mediaOpen').addEventListener('change',e=>handleMediaFiles(e.target.files));
 $('#stFit').onclick=()=>{zoomFit=true;renderStage();};
 $('#stNotes').onclick=()=>ACTIONS.toggleNotes();
@@ -2325,6 +2836,14 @@ document.addEventListener('keydown',e=>{
   }
   const ae=document.activeElement;
   const typing=ae&&(ae.tagName==='INPUT'||ae.tagName==='TEXTAREA'||ae.tagName==='SELECT'||ae.isContentEditable);
+  /* Ctrl+S/O/P tetap jalan saat sedang mengetik di kotak teks slide,
+     supaya simpan ke Drive tidak kalah oleh dialog simpan browser. */
+  if((e.ctrlKey||e.metaKey)&&typing&&['s','o','p'].includes(e.key.toLowerCase())){
+    e.preventDefault();
+    const k=e.key.toLowerCase();
+    if(k==='s')saveFile();else if(k==='o')$('#fileOpen').click();else printDeck();
+    return;
+  }
   if((e.ctrlKey||e.metaKey)&&!typing){
     const k=e.key.toLowerCase();
     if(k==='s'){e.preventDefault();saveFile();}
@@ -3576,6 +4095,7 @@ function setupTaskPane(){
   deck.slides.forEach(s=>{s.ink=s.ink||[];s.comments=s.comments||[];});
   setupTaskPane();
   renderAll();
+  initDriveHub();
   if(restored)setTimeout(()=>toast('Presentasi terakhir dipulihkan dari simpan otomatis.'),400);
   else if(resetToBlank)setTimeout(()=>toast('Mulai dari slide kosong — klik tab Design untuk memilih tema atau template.'),400);
 })();
