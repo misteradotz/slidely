@@ -79,6 +79,16 @@ input[type=color].rcolor{width:30px;height:28px;border:1px solid var(--line);bor
 .themeGrid{display:grid;grid-template-columns:repeat(6,62px);gap:4px}
 .variantGrid{display:grid;grid-template-columns:repeat(2,62px);gap:4px}
 .themeGrid .thumbbtn,.variantGrid .thumbbtn{height:34px}
+/* Galeri desain unik di ribbon Design: pratinjau slide asli tiap template,
+   bukan swatch warna — tiap kartu beda layout, bentuk, dan tipografi. */
+.designGallery{display:flex;gap:9px;overflow-x:auto;max-width:min(64vw,820px);padding:1px 2px 5px;scrollbar-width:thin}
+.designCard{flex:0 0 136px;text-align:left;padding:0;background:#fff}
+.designCard .tplPrev{width:136px;height:76px}
+.designCard:hover .tplPrev{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent)}
+.designCard.on .tplPrev{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent)}
+.designCard .dname{display:block;font-weight:700;font-size:12px;line-height:1.25;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.designCard .dlayout{display:block;font-size:11px;color:var(--muted);line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.designCard.on .dlayout{color:var(--accent-dark);font-weight:700}
 #main{flex:1;display:flex;min-height:0}
 #slidePane{width:198px;flex:0 0 198px;background:#f3f2f1;border-right:1px solid var(--line);overflow-y:auto;padding:10px 8px;display:flex;flex-direction:column;gap:10px}
 .slideCard{display:flex;gap:6px;cursor:pointer;user-select:none;border-radius:4px;padding:3px 3px 3px 0}
@@ -371,20 +381,23 @@ paint:'M4 4h13l3 3-9 9H6z M4 20h16',fill:'m12 3 6 9a6 6 0 1 1-12 0z',line:'M4 20
 };
 const icon=(n,s)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${P[n]||P.star}"/></svg>`;
 
-/* ================= Themes ================= */
+/* ================= Themes =================
+   Tiap tema adalah DESAIN utuh, bukan cuma palet warna: `style` menentukan
+   motif dekorasi + posisi judul/isi (lihat designDecor/designLayout di
+   bagian Design), dan font judulnya beda-beda. */
 const THEMES=[
- {name:'Office',accent:'#c43e1c',bg:'#ffffff',title:'#262626',sub:'#595959',font:'Carlito',bar:'#c43e1c'},
- {name:'Biru Korporat',accent:'#2b579a',bg:'#ffffff',title:'#1f3864',sub:'#44546a',font:'Carlito',bar:'#2b579a'},
- {name:'Hijau Segar',accent:'#548235',bg:'#fbfdf7',title:'#375623',sub:'#595959',font:'Carlito',bar:'#70ad47'},
- {name:'Ungu Elegan',accent:'#7030a0',bg:'#fdfaff',title:'#3b1657',sub:'#5b4a68',font:'Georgia',bar:'#7030a0'},
- {name:'Teal Gelap',accent:'#0e7c86',bg:'#0b2e35',title:'#ffffff',sub:'#cfe8ea',font:'Carlito',bar:'#14b8c4'},
- {name:'Senja',accent:'#e36c0a',bg:'#fff7ec',title:'#7b2d0e',sub:'#7a5a44',font:'Georgia',bar:'#ed7d31'},
- {name:'Monokrom',accent:'#404040',bg:'#ffffff',title:'#111111',sub:'#595959',font:'Carlito',bar:'#262626'},
- {name:'Malam',accent:'#ffc000',bg:'#1a1a2e',title:'#ffffff',sub:'#d9d9e8',font:'Carlito',bar:'#ffc000'},
- {name:'Canva Ungu',accent:'#7c3aed',bg:'#ffffff',title:'#1e1e2e',sub:'#6b7280',font:'Poppins',bar:'#7c3aed'},
- {name:'Flat Teal',accent:'#0d9488',bg:'#f0fdfa',title:'#134e4a',sub:'#527a76',font:'Poppins',bar:'#14b8a6'},
- {name:'Pop Pink',accent:'#ec4899',bg:'#fff7fb',title:'#831843',sub:'#9d5c7a',font:'Poppins',bar:'#f472b6'},
- {name:'Midnight Emas',accent:'#d4af37',bg:'#111116',title:'#ffffff',sub:'#c9c9d4',font:'Montserrat',bar:'#d4af37'},
+ {name:'Office',style:'bar',motif:'Pita atas',accent:'#c43e1c',bg:'#ffffff',title:'#262626',sub:'#595959',font:'Carlito',body:'Carlito',bar:'#c43e1c'},
+ {name:'Biru Korporat',style:'sidebar',motif:'Panel samping',accent:'#2b579a',bg:'#ffffff',title:'#1f3864',sub:'#44546a',font:'Plus Jakarta Sans',body:'Plus Jakarta Sans',bar:'#2b579a'},
+ {name:'Hijau Segar',style:'arch',motif:'Lengkung organik',accent:'#548235',bg:'#fbfdf7',title:'#375623',sub:'#595959',font:'Nunito',body:'Nunito',bar:'#70ad47'},
+ {name:'Ungu Elegan',style:'frame',motif:'Bingkai serif',accent:'#7030a0',bg:'#fdfaff',title:'#3b1657',sub:'#5b4a68',font:'Playfair Display',body:'Lora',bar:'#7030a0'},
+ {name:'Teal Gelap',style:'orbit',motif:'Orbit cincin',accent:'#0e7c86',bg:'#0b2e35',title:'#ffffff',sub:'#cfe8ea',font:'Poppins',body:'Plus Jakarta Sans',bar:'#14b8c4'},
+ {name:'Senja',style:'sun',motif:'Matahari & bukit',accent:'#e36c0a',bg:'#fff7ec',title:'#7b2d0e',sub:'#7a5a44',font:'Lora',body:'Carlito',bar:'#ed7d31'},
+ {name:'Monokrom',style:'mono',motif:'Editorial tegas',accent:'#404040',bg:'#ffffff',title:'#111111',sub:'#595959',font:'Archivo',body:'Archivo',bar:'#262626'},
+ {name:'Malam',style:'night',motif:'Bulan & bintang',accent:'#ffc000',bg:'#1a1a2e',title:'#ffffff',sub:'#d9d9e8',font:'IBM Plex Mono',body:'Plus Jakarta Sans',bar:'#ffc000'},
+ {name:'Canva Ungu',style:'diagonal',motif:'Diagonal bento',accent:'#7c3aed',bg:'#ffffff',title:'#1e1e2e',sub:'#6b7280',font:'Poppins',body:'Poppins',bar:'#7c3aed'},
+ {name:'Flat Teal',style:'waves',motif:'Gelombang bawah',accent:'#0d9488',bg:'#f0fdfa',title:'#134e4a',sub:'#527a76',font:'Plus Jakarta Sans',body:'Plus Jakarta Sans',bar:'#14b8a6'},
+ {name:'Pop Pink',style:'pop',motif:'Stiker pop',accent:'#ec4899',bg:'#fff7fb',title:'#831843',sub:'#9d5c7a',font:'Nunito',body:'Poppins',bar:'#f472b6'},
+ {name:'Midnight Emas',style:'gold',motif:'Bingkai emas',accent:'#d4af37',bg:'#111116',title:'#ffffff',sub:'#c9c9d4',font:'Montserrat',body:'Montserrat',bar:'#d4af37'},
 ];
 const VARIANTS=[
  {name:'Terang',bg:null,ink:null},{name:'Aksen',bg:'accent',ink:'#ffffff'},
@@ -422,8 +435,13 @@ function layoutEls(layout){
   return[txtEl('title',70,40,1140,100,44,'left'),txtEl('content',70,170,1140,470,28,'left')];
 }
 function newSlide(layout){
-  return {id:uid(),layout:layout||'titleContent',bg:'',bgImg:'',transition:'none',trDur:1,trSound:'none',
+  const s={id:uid(),layout:layout||'titleContent',bg:'',bgImg:'',transition:'none',trDur:1,trSound:'none',
     advClick:true,advAfterOn:false,advAfter:5,hidden:false,notes:'',els:layoutEls(layout||'titleContent'),ink:[],comments:[],narration:''};
+  /* Slide baru mengikuti desain yang sedang dipakai (motif + posisi judul),
+     supaya desain tidak hilang begitu menambah slide. Template menimpa
+     els-nya sendiri di tplSlide, jadi tidak ikut terkena. */
+  if(deck&&deck.designStyle&&!deck.templateId)applyDesignToSlide(s,deck.theme,deck.variant);
+  return s;
 }
 function newDeck(){
   /* Presentasi baru mulai dari satu slide kosong (placeholder judul/subjudul
@@ -871,7 +889,10 @@ function layoutMenu(anchor,applyToCurrent){
     if(applyToCurrent)mutate(()=>{const s=slide();s.layout=k;
       const old={};s.els.filter(e=>e.ph).forEach(e=>{if(!old[e.ph])old[e.ph]=e;});
       const others=s.els.filter(e=>!e.ph);
-      s.els=layoutEls(k).map(ne=>{const o=old[ne.ph];if(o){ne.html=o.html;ne.color=o.color;ne.font=o.font;}return ne;}).concat(others);
+      const phEls=layoutEls(k).map(ne=>{const o=old[ne.ph];if(o){ne.html=o.html;ne.color=o.color;ne.font=o.font;}return ne;});
+      /* Dekorasi desain tetap di belakang teks setelah ganti layout. */
+      s.els=others.filter(e=>e.design).concat(phEls,others.filter(e=>!e.design));
+      if(deck.designStyle&&!deck.templateId)applyDesignLayout(s,deck.theme);
     });else addSlide(k);
   }})));
   return m;
@@ -1175,6 +1196,7 @@ function sanitizeDeck(d){
   d.ratio=d.ratio==='4:3'?'4:3':'16:9';
   d.created=num(d.created,Date.now(),0,4102444800000);
   d.templateId=typeof d.templateId==='string'&&/^[a-z0-9-]{1,40}$/.test(d.templateId)?d.templateId:null;
+  d.designStyle=THEMES.some(t=>t.style===d.designStyle)?d.designStyle:null;
   if(d.palette&&typeof d.palette==='object'){
     const pal={};
     ROLES.forEach(k=>{const c=safeColor(d.palette[k]);if(c)pal[k]=c;});
@@ -1233,7 +1255,7 @@ function sanitizeDeck(d){
         e.bold=!!e.bold;e.italic=!!e.italic;e.underline=!!e.underline;
         e.rot=num(e.rot,0,-180,180);e.opacity=num(e.opacity,1,0,1);
         e.ls=num(e.ls,0,0,30);e.lh=num(e.lh,0,0,3);e.head=safeColor(e.head);
-        e.strike=!!e.strike;e.wordart=!!e.wordart;
+        e.strike=!!e.strike;e.wordart=!!e.wordart;e.design=!!e.design;
         e.shape=shapeKeys.includes(e.shape)?e.shape:'rect';
         e.anim=animKeys.includes(e.anim)?e.anim:'none';
         e.animStart=['click','with','after'].includes(e.animStart)?e.animStart:'click';
@@ -1735,16 +1757,41 @@ function ribbonDraw(){
 }
 function ribbonDesign(){
   const t=theme();
-  return G('Galeri',RB('openTemplates','layout','Template<br>Flat UI'))
-  +G('Themes — klik untuk menerapkan','<div class="themeGrid">'+THEMES.map((th,i)=>`<button class="thumbbtn ${i===deck.theme?'on':''}" data-act="theme${i}" title="Terapkan tema ${th.name} ke semua slide" aria-label="Terapkan tema ${th.name}" style="background:${th.bg}">
-      <div class="tbar" style="background:${th.bar}"></div>
-      <div style="position:absolute;left:6px;top:8px;font-size:14px;font-weight:700;color:${th.title};font-family:${th.font}">Aa</div>
-      <div class="tl" style="top:15px;left:32px;width:24px;background:${th.accent}"></div><span>${th.name}</span></button>`).join('')+'</div>')
+  /* Siluet motif tiap tema, supaya thumbnail-nya sendiri sudah menunjukkan
+     desain yang berbeda — bukan swatch warna yang sama. */
+  const motif=th=>{
+    const a=th.accent,b=th.bar;
+    const d=(css,inner)=>`<div style="position:absolute;${css}">${inner||''}</div>`;
+    switch(th.style){
+      case 'sidebar':return d(`left:0;top:0;bottom:0;width:17px;background:${a}`)+d(`left:22px;top:7px;width:26px;height:5px;border-radius:3px;background:${th.title}`);
+      case 'arch':return d(`right:5px;bottom:0;width:24px;height:30px;border-radius:12px 12px 0 0;background:${b}`)+d(`left:6px;top:8px;width:28px;height:5px;border-radius:3px;background:${th.title}`);
+      case 'frame':return d(`inset:3px;border:1.5px solid ${a}`)+d(`inset:6px;border:1px solid ${a};opacity:.55`)+d(`left:14px;right:14px;top:12px;height:5px;border-radius:3px;background:${th.title}`);
+      case 'orbit':return d(`right:-8px;top:-10px;width:38px;height:38px;border-radius:50%;border:2px solid ${b}`)+d(`right:2px;top:0;width:20px;height:20px;border-radius:50%;border:2px solid ${a}`)+d(`left:6px;top:9px;width:26px;height:5px;border-radius:3px;background:${th.title}`);
+      case 'sun':return d(`right:8px;top:5px;width:17px;height:17px;border-radius:50%;background:${b}`)+d(`left:-8px;right:-8px;bottom:-13px;height:22px;border-radius:50%;background:${a};opacity:.75`)+d(`left:6px;top:8px;width:28px;height:5px;border-radius:3px;background:${th.title}`);
+      case 'mono':return d(`left:5px;top:4px;bottom:4px;width:5px;background:${th.title}`)+d(`left:15px;top:7px;font-size:13px;font-weight:900;color:${th.title};font-family:${th.font}`,'Aa');
+      case 'night':return d(`right:7px;top:4px;width:15px;height:15px;border-radius:50%;background:${a}`)+d(`right:3px;top:2px;width:13px;height:13px;border-radius:50%;background:${th.bg}`)+d(`left:6px;top:8px;width:26px;height:5px;border-radius:3px;background:${th.title}`);
+      case 'diagonal':return d(`right:-6px;top:-4px;width:30px;height:46px;background:${a};transform:skewX(-16deg)`)+d(`right:16px;bottom:3px;width:13px;height:13px;border-radius:50%;background:${b}`)+d(`left:6px;top:8px;width:26px;height:5px;border-radius:3px;background:${th.title}`);
+      case 'waves':return d(`left:-10px;right:-10px;bottom:-15px;height:24px;border-radius:50%;background:${b};opacity:.8`)+d(`left:-16px;right:6px;bottom:-19px;height:24px;border-radius:50%;background:${a}`)+d(`left:6px;top:8px;width:28px;height:5px;border-radius:3px;background:${th.title}`);
+      case 'pop':return d(`right:4px;top:2px;font-size:19px;line-height:1;color:${a};transform:rotate(14deg)`,'★')+d(`right:20px;bottom:2px;width:11px;height:11px;border-radius:50%;background:${b}`)+d(`left:6px;top:8px;width:26px;height:5px;border-radius:3px;background:${th.title}`);
+      case 'gold':return d(`inset:3px;border:1.5px solid ${a}`)+d(`left:50%;top:5px;width:8px;height:8px;background:${a};transform:translateX(-50%) rotate(45deg)`)+d(`left:14px;right:14px;top:16px;height:5px;border-radius:3px;background:${th.title}`);
+      default:return d(`left:0;right:0;top:0;height:8px;background:${b}`)+d(`left:6px;top:13px;width:28px;height:5px;border-radius:3px;background:${th.title}`)+d(`right:5px;bottom:4px;width:12px;height:12px;background:${a}`);
+    }
+  };
+  /* Galeri desain unik jadi yang paling menonjol di tab Design: pratinjau
+     slide sungguhan dari tiap template (layout & tipografi beda-beda),
+     klik langsung menerapkan. Tema warna di sebelahnya untuk mewarnai
+     ulang + mengganti motif slide yang sudah ada. */
+  return G('Desain unik — klik untuk memakai, geser untuk lihat semua',
+    '<div class="designGallery">'+TEMPLATES.map(tp=>`<button class="designCard ${deck.templateId===tp.id?'on':''}" data-act="tpl_${tp.id}" title="Pakai desain ${esc(tp.name.replace(/&amp;/g,'&'))} — ${esc(tp.layout)}, 5 slide" aria-label="Pakai desain ${esc(tp.name.replace(/&amp;/g,'&'))}">
+      <div class="tplPrev">${tplPreviewHTML(tp)}</div>
+      <span class="dname">${tp.name}</span><span class="dlayout">${deck.templateId===tp.id?'✓ Sedang dipakai':tp.layout}</span></button>`).join('')+'</div>')
+  +G('Tema & motif slide ini','<div class="themeGrid">'+THEMES.map((th,i)=>`<button class="thumbbtn ${i===deck.theme&&deck.designStyle===th.style?'on':''}" data-act="theme${i}" title="Terapkan desain ${th.name} (${th.motif}) ke semua slide" aria-label="Terapkan desain ${th.name}" style="background:${th.bg}">
+      ${motif(th)}<span>${th.name}</span></button>`).join('')+'</div>')
   +G('Variants','<div class="variantGrid">'+VARIANTS.map((v,i)=>{
       const bg=v.bg==='accent'?t.accent:v.bg==='soft'?t.accent+'22':v.bg||t.bg;
       return `<button class="thumbbtn ${i===deck.variant?'on':''}" data-act="variant${i}" title="Terapkan varian ${v.name}" aria-label="Terapkan varian ${v.name}" style="background:${bg}">
       <div class="tt" style="top:7px;background:${v.bg==='accent'?contrastOn(t.accent):(v.ink||t.title)}"></div><div class="tl" style="top:15px;width:34px"></div><span>${v.name}</span></button>`;}).join('')+'</div>')
-  +G('Customize',RB('slideSize','screen','Slide<br>Size',{chev:1})+RB('formatBg','fill','Format<br>Background'));
+  +G('Customize',RB('openTemplates','layout','Semua<br>Template')+RB('slideSize','screen','Slide<br>Size',{chev:1})+RB('formatBg','fill','Format<br>Background'));
 }
 function ribbonTransitions(){
   const s=slide();
@@ -1866,6 +1913,8 @@ function renderTabs(){
 function renderRibbon(){
   renderTabs();
   $('#ribbon').innerHTML=(RIBBONS[tab]||ribbonHome)();
+  /* Pratinjau desain di ribbon Design perlu diskalakan seperti di panel. */
+  if(tab==='Design')requestAnimationFrame(scaleTplPreviews);
 }
 
 /* ================= Actions ================= */
@@ -2019,7 +2068,8 @@ const ACTIONS={
   paste:()=>pasteEl(),cut:()=>copyEl(true),copy:()=>copyEl(false),
   newSlideMenu:a=>layoutMenu(a,false),layoutMenu:a=>layoutMenu(a,true),
   resetSlide:()=>mutate(()=>{const s=slide();const keep=s.els.filter(e=>!e.ph);
-    s.els=layoutEls(s.layout).concat(keep);selId=null;}),
+    s.els=keep.filter(e=>e.design).concat(layoutEls(s.layout),keep.filter(e=>!e.design));
+    if(deck.designStyle&&!deck.templateId)applyDesignLayout(s,deck.theme);selId=null;}),
   dupSlide:()=>duplicateSlide(),
   bold:()=>applyFmt('bold',!(selEl()&&selEl().bold)),
   italic:()=>applyFmt('italic',!(selEl()&&selEl().italic)),
@@ -3113,26 +3163,35 @@ function buildTemplateSlides(t){
   return tagTemplateRoles(t,slides);
 }
 function deckHasContent(){
+  /* Dekorasi motif tema (e.design) bukan karya pengguna: slide kosong yang
+     baru diberi motif tetap bebas diganti desain galeri tanpa konfirmasi. */
   return deck.slides.length>1||deck.slides.some(s=>s.bgImg||(s.ink&&s.ink.length)||
-    (s.comments&&s.comments.length)||s.els.some(e=>e.type!=='text'||plainText(e.html).trim()));
+    (s.comments&&s.comments.length)||s.els.some(e=>!e.design&&(e.type!=='text'||plainText(e.html).trim())));
 }
 async function applyTemplate(id){
   const t=TEMPLATES.find(x=>x.id===id);if(!t)return;
-  if(deckHasContent()){
-    const i=await confirmDlg('Pakai template “'+t.name.replace(/&amp;/g,'&')+'”?',
-      'Slide saat ini akan diganti dengan slide contoh template ini. Tenang, perubahan bisa diurungkan dengan <b>Ctrl+Z</b>.',
-      [{label:'Pakai Template',primary:true},{label:'Batal'}]);
+  if(deck.templateId===id&&isPristineTemplateDeck(deck)){
+    toast('Desain '+t.name.replace(/&amp;/g,'&')+' sudah dipakai — klik desain lain untuk berganti.');return;}
+  /* Beralih antar desain contoh yang belum diedit tidak perlu konfirmasi,
+     supaya pengguna bebas mencoba desain yang beda-beda. Konfirmasi hanya
+     bila slide berisi karya pengguna sendiri. */
+  if(deckHasContent()&&!isPristineTemplateDeck(deck)){
+    const i=await confirmDlg('Pakai desain “'+t.name.replace(/&amp;/g,'&')+'”?',
+      'Slide saat ini akan diganti dengan slide contoh desain ini. Tenang, perubahan bisa diurungkan dengan <b>Ctrl+Z</b>.',
+      [{label:'Pakai Desain',primary:true},{label:'Batal'}]);
     if(i!==0)return;
   }
   mutate(()=>{
     deck.slides=buildTemplateSlides(t);deck.theme=t.theme;deck.variant=0;
-    deck.templateId=t.id;deck.palette={...t.p};
+    deck.templateId=t.id;deck.palette={...t.p};deck.designStyle=null;
     if(!deck.name||deck.name==='Presentasi Tanpa Judul')deck.name=t.name.replace(/&amp;/g,'&');
     cur=0;selId=null;
   });
   if(innerWidth<=900){panelOpen=false;renderPanel();renderStage();renderPane();}
-  toast('Template '+t.name.replace(/&amp;/g,'&')+' diterapkan — klik teksnya untuk mengedit.');
+  toast('Desain '+t.name.replace(/&amp;/g,'&')+' ('+t.layout+') diterapkan — klik teksnya untuk mengedit.');
 }
+/* Kartu galeri desain di ribbon Design (data-act="tpl_<id>"). */
+TEMPLATES.forEach(tp=>ACTIONS['tpl_'+tp.id]=()=>applyTemplate(tp.id));
 /* ===== Terapkan tema/varian Design ke seluruh slide ===== */
 function currentPalette(){
   if(deck.palette&&typeof deck.palette==='object')return deck.palette;
@@ -3156,6 +3215,86 @@ function designPalette(t,vi){
       :(vi===3?'#ffffff':t.accent+'1f'),
   };
 }
+/* ===== Mesin desain tema: motif + layout per gaya =====
+   Klik tema di Design bukan cuma ganti warna: dekorasi lama (e.design)
+   diganti motif khas gaya itu, judul/subjudul/isi ditata ulang ke posisi
+   khasnya, dan tipografinya diganti. Isi teks pengguna tidak diubah. */
+const DESIGN_LAYOUTS={
+ bar:     {tb:[80,190,1120,180,66,'left'],ts:[80,70,1120,100,44,'left'],sub:[84,400,920,110,30,'left'],content:[80,205,1120,445,28,'left']},
+ sidebar: {tb:[385,200,815,190,62,'left'],ts:[385,80,815,100,42,'left'],sub:[389,420,780,110,29,'left'],content:[385,215,815,435,27,'left']},
+ arch:    {tb:[90,190,740,190,64,'left'],ts:[90,80,760,100,44,'left'],sub:[94,410,700,110,29,'left'],content:[90,215,740,435,27,'left']},
+ frame:   {tb:[190,210,900,180,64,'center'],ts:[190,92,900,95,42,'center'],sub:[290,425,700,100,28,'center'],content:[215,225,850,405,27,'left']},
+ orbit:   {tb:[90,200,780,190,64,'left'],ts:[90,85,820,100,44,'left'],sub:[94,420,720,110,29,'left'],content:[90,220,900,430,27,'left']},
+ sun:     {tb:[90,180,820,180,64,'left'],ts:[90,72,900,100,44,'left'],sub:[94,390,760,100,29,'left'],content:[90,205,1020,395,27,'left']},
+ mono:    {tb:[135,205,1010,185,72,'left'],ts:[135,78,1010,100,46,'left'],sub:[139,425,880,100,28,'left'],content:[135,215,1010,430,27,'left']},
+ night:   {tb:[90,210,860,180,60,'left'],ts:[90,85,900,100,42,'left'],sub:[94,420,780,100,28,'left'],content:[90,220,1020,430,27,'left']},
+ diagonal:{tb:[80,190,720,190,66,'left'],ts:[80,80,760,100,44,'left'],sub:[84,410,680,110,29,'left'],content:[80,215,760,435,27,'left']},
+ waves:   {tb:[90,165,1100,180,64,'left'],ts:[90,68,1100,100,44,'left'],sub:[94,375,900,100,29,'left'],content:[90,198,1100,375,27,'left']},
+ pop:     {tb:[110,195,1060,185,68,'center'],ts:[110,82,1060,100,44,'center'],sub:[240,410,800,100,29,'center'],content:[145,218,990,420,27,'left']},
+ gold:    {tb:[190,220,900,175,60,'center'],ts:[190,98,900,92,40,'center'],sub:[290,430,700,90,27,'center'],content:[225,228,830,398,26,'left']},
+};
+function designDecor(style,p){
+  const D=e=>{e.design=true;return e;};
+  const S=(shape,x,y,w,h,fill,o)=>D(shp(shape,x,y,w,h,fill,o||{}));
+  switch(style){
+    case 'sidebar':return[S('rect',0,0,300,720,p.pri),S('rect',300,0,10,720,p.sec),
+      S('ellipse',65,85,170,170,p.sec,{opacity:.55}),S('diamond',105,510,90,90,p.acc),
+      S('rect',65,330,170,8,p.onPri,{opacity:.65})];
+    case 'arch':return[S('arch',895,110,385,610,p.sec,{opacity:.75}),
+      S('arch',970,225,305,495,p.pri),S('ellipse',815,80,115,115,p.acc),
+      S('ellipse',90,600,54,54,p.sec,{opacity:.7})];
+    case 'frame':return[S('rect',36,36,1208,648,'transparent',{stroke:p.pri,strokeW:3}),
+      S('rect',53,53,1174,614,'transparent',{stroke:p.sec,strokeW:1.2}),
+      S('diamond',621,17,38,38,p.pri),S('diamond',621,665,38,38,p.pri)];
+    case 'orbit':return[S('ellipse',855,-225,625,625,'transparent',{stroke:p.pri,strokeW:3}),
+      S('ellipse',950,-130,440,440,'transparent',{stroke:p.sec,strokeW:2.5}),
+      S('ellipse',1065,-15,215,215,p.pri,{opacity:.9}),S('ellipse',770,150,34,34,p.acc),
+      S('ellipse',1185,360,24,24,p.sec),S('ellipse',905,485,18,18,p.pri)];
+    case 'sun':return[S('ellipse',1005,55,195,195,p.acc),
+      S('ellipse',-210,555,920,330,p.sec,{opacity:.6}),S('ellipse',510,605,990,320,p.pri,{opacity:.85})];
+    case 'mono':return[S('rect',70,58,15,604,p.ink),S('rect',135,642,1010,6,p.ink),
+      S('rect',1148,78,58,58,p.pri),S('ellipse',1148,560,58,58,'transparent',{stroke:p.pri,strokeW:5})];
+    case 'night':return[S('moon',1025,55,155,155,p.acc),
+      S('star',845,90,44,44,p.sec),S('star',150,95,36,36,p.pri),S('star',1150,300,34,34,p.sec),
+      S('ellipse',300,120,14,14,p.sec),S('ellipse',640,80,11,11,p.pri),
+      S('ellipse',105,545,16,16,p.sec),S('ellipse',1180,560,13,13,p.pri)];
+    case 'diagonal':return[S('parallelogram',845,-45,525,810,p.pri),
+      S('ellipse',755,465,285,285,p.sec,{opacity:.9}),S('ellipse',1085,-85,245,245,p.acc),
+      S('round',80,592,300,52,p.card)];
+    case 'waves':return[S('ellipse',-170,575,920,310,p.sec,{opacity:.55}),
+      S('ellipse',415,618,1045,310,p.pri,{opacity:.88}),S('ellipse',1075,72,125,125,p.acc,{opacity:.85})];
+    case 'pop':return[S('star',1055,45,145,145,p.pri,{rot:14}),
+      S('heart',68,535,115,115,p.sec,{rot:-10}),S('ellipse',1115,515,125,125,p.acc),
+      S('round',68,58,155,64,p.acc,{rot:-6}),S('donut',175,105,72,72,p.sec)];
+    case 'gold':return[S('rect',36,36,1208,648,'transparent',{stroke:p.pri,strokeW:3}),
+      S('rect',53,53,1174,614,'transparent',{stroke:p.sec,strokeW:1.2}),
+      S('diamond',621,17,38,38,p.pri),S('diamond',621,665,38,38,p.pri),
+      S('diamond',17,341,38,38,p.pri),S('diamond',1225,341,38,38,p.pri)];
+    default:return[S('rect',0,0,1280,26,p.pri),S('rect',0,26,1280,7,p.sec),
+      S('rect',1128,568,72,72,p.pri,{rot:12}),S('ellipse',1038,598,46,46,p.sec),
+      S('rect',80,642,190,9,p.acc)];
+  }
+}
+function applyDesignLayout(s,themeIdx){
+  const th=THEMES[themeIdx]||THEMES[0],L=DESIGN_LAYOUTS[th.style]||DESIGN_LAYOUTS.bar;
+  const hasContent=s.els.some(e=>e.ph==='content');
+  const put=(e,box,font,bold)=>{e.x=box[0];e.y=box[1];e.w=box[2];e.h=box[3];
+    e.size=box[4];e.align=box[5];e.font=font;e.bold=bold;e.color=null;delete e.colorRole;};
+  s.els.filter(e=>e.ph==='title').forEach(e=>put(e,hasContent?L.ts:L.tb,th.font,true));
+  s.els.filter(e=>e.ph==='subtitle').forEach(e=>put(e,L.sub,th.body,false));
+  const contents=s.els.filter(e=>e.ph==='content'),box=L.content;
+  contents.forEach((e,i)=>{
+    if(contents.length>1){const w=(box[2]-(contents.length-1)*44)/contents.length;
+      put(e,[box[0]+i*(w+44),box[1],w,box[3],box[4],box[5]],th.body,false);}
+    else put(e,box,th.body,false);
+  });
+}
+function applyDesignToSlide(s,themeIdx,variantIdx,keepLayout){
+  const th=THEMES[themeIdx]||THEMES[0];
+  s.els=s.els.filter(e=>!e.design);
+  s.els=designDecor(th.style,designPalette(th,variantIdx)).concat(s.els);
+  if(!keepLayout)applyDesignLayout(s,themeIdx);
+}
 function applyDesign(themeIdx,variantIdx,label){
   const oldTheme=theme(),newTheme=THEMES[themeIdx]||oldTheme,pal=currentPalette();
   const eq=(a,b)=>String(a||'').toLowerCase()===String(b||'').toLowerCase();
@@ -3173,29 +3312,35 @@ function applyDesign(themeIdx,variantIdx,label){
           if(e.colorRole&&np[e.colorRole])e.color=np[e.colorRole];
           else if(eq(e.color,oldTheme.accent))e.color=newTheme.accent;
           if(e.headRole&&np[e.headRole])e.head=np[e.headRole];
-          /* Font template dipertahankan: tiap template punya tipografi
-             sendiri, ganti tema hanya mengganti warna. */
+          /* Template sudah punya layout uniknya sendiri; tema di sini
+             mewarnai ulang template itu. Untuk ganti desain total, klik
+             desain lain di galeri ribbon Design. */
         });
       });
-      deck.palette=np;
+      deck.palette=np;deck.designStyle=null;
     }else{
-      /* Slide kosong / buatan sendiri: latar mengikuti tema+varian, dan
-         bentuk/ikon berwarna aksen lama ikut warna aksen baru. */
+      /* Slide buatan sendiri: ganti motif dekorasi, posisi judul/isi, dan
+         tipografi sesuai gaya tema — bukan cuma warna. Ganti varian saja
+         (gaya sama) mempertahankan posisi yang sudah diatur pengguna. */
+      const sameStyle=deck.designStyle===newTheme.style;
+      deck.designStyle=newTheme.style;
       deck.slides.forEach(s=>{
         if(!s.bgImg){s.bg='';delete s.bgRole;}
         s.els.forEach(e=>{
+          if(e.design)return;
           if(eq(e.fill,oldTheme.accent))e.fill=newTheme.accent;
           else if(eq(e.fill,oldTheme.bar))e.fill=newTheme.bar;
           if(eq(e.stroke,oldTheme.accent))e.stroke=newTheme.accent;
           if(eq(e.color,oldTheme.accent))e.color=newTheme.accent;
         });
+        applyDesignToSlide(s,themeIdx,variantIdx,sameStyle);
       });
     }
   });
-  toast('Desain '+label+' diterapkan ke semua slide.');
+  toast(label+' diterapkan ke semua slide.');
 }
-function applyTheme(i){applyDesign(i,deck.variant,'tema '+THEMES[i].name);}
-function applyVariant(i){applyDesign(deck.theme,i,'varian '+VARIANTS[i].name);}
+function applyTheme(i){applyDesign(i,deck.variant,'Desain '+THEMES[i].name+' ('+THEMES[i].motif+')');}
+function applyVariant(i){applyDesign(deck.theme,i,'Varian '+VARIANTS[i].name);}
 function isPristineTemplateDeck(d){
   const t=TEMPLATES.find(x=>x.id===d.templateId);
   if(!t||!Array.isArray(d.slides))return false;
@@ -3209,7 +3354,11 @@ function isPristineTemplateDeck(d){
     if(k==='fill'&&(this.type==='chart'||this.type==='table'))return undefined;
     return v;});
   const fresh=sanitizeDeck({slides:buildTemplateSlides(t)});
-  if(norm(d.slides)===norm(fresh.slides))return true;
+  /* Slide yang baru diterapkan di sesi ini belum melewati sanitizeDeck
+     (field bawaan belum terisi), jadi samakan salinannya dulu — tanpa ini
+     beralih antar desain contoh selalu memunculkan konfirmasi. */
+  const current=sanitizeDeck(JSON.parse(JSON.stringify({slides:d.slides})));
+  if(norm(current.slides)===norm(fresh.slides))return true;
   /* Template contoh versi lama (sebelum layout per template) juga dianggap
      belum diedit bila seluruh teksnya masih teks bawaan template ini,
      supaya aplikasi tetap mulai dari slide kosong. */
@@ -3264,13 +3413,13 @@ function tplGridHTML(){
   }).join('')+'</div>';
 }
 function scaleTplPreviews(){
-  $$('#panel .tplPrevInner').forEach(m=>{
+  $$('#panel .tplPrevInner,#ribbon .tplPrevInner').forEach(m=>{
     const w=m.parentElement.clientWidth;if(w)m.style.transform=`scale(${w/1280})`;
   });
 }
 function panelHTML(){
   if(panelSection==='anim')return animPaneHTML();
-  if(panelSection==='templates')return `<div class="panelHead"><h2>Template Flat UI</h2><button class="panelClose" data-pact="closePanel" title="Tutup panel" aria-label="Tutup panel">${icon('x')}</button></div>
+  if(panelSection==='templates')return `<div class="panelHead"><h2>Galeri Desain</h2><button class="panelClose" data-pact="closePanel" title="Tutup panel" aria-label="Tutup panel">${icon('x')}</button></div>
     <p class="psub">Setiap template punya layout, tipografi, dan struktur slide sendiri — bukan cuma ganti warna. Klik untuk memakai, semua teks bisa diedit.</p>
     <input class="tplSearch" id="tplSearch" placeholder="Cari template…" value="${esc(tplQuery)}" aria-label="Cari template">
     <div class="chips">${TPL_CATS.map(c=>`<button class="chip ${c===tplCat?'on':''}" data-pact="cat:${c}">${c}</button>`).join('')}</div>
@@ -3306,7 +3455,7 @@ function panelHTML(){
     <button class="panelBtn" data-pact="tool:eraser">${icon('eraser')}<span>Penghapus<small>Usap coretan untuk menghapus</small></span></button>
     <button class="panelBtn" data-pact="clearInk">${icon('trash')}<span>Hapus semua coretan<small>Di slide ini saja</small></span></button>`;
   return `<h2>Desain</h2><p class="psub">Tema, latar, transisi, dan animasi untuk presentasi Anda.</p>
-    <h3>Tema warna</h3><div class="swGrid">${THEMES.map((th,i)=>
+    <h3>Tema &amp; motif</h3><div class="swGrid">${THEMES.map((th,i)=>
       `<button class="themeSw ${i===deck.theme?'on':''}" data-pact="theme:${i}" title="Tema ${th.name}" style="background:${th.bg}">
        <i style="position:absolute;left:0;right:0;top:0;height:12px;background:${th.bar}"></i><span>${th.name}</span></button>`).join('')}</div>
     <h3>Varian latar</h3><div class="chips">${VARIANTS.map((v,i)=>
